@@ -104,14 +104,28 @@ services:
       context: ../ai-service
       dockerfile: Dockerfile
     restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      MODEL_BUNDLE_DIR: /app/models/model_bundle
+      ORT_INTRA_OP_THREADS: ${AI_ORT_INTRA_OP_THREADS:-2}
+      USE_GPU: "false"
+      WORKERS: ${AI_WORKERS:-1}
+      INTERNAL_API_KEY: ${PhoBert__InternalApiKey:?Set PhoBert__InternalApiKey in .env or environment}
+      ENABLE_TEST_UI: ${AI_ENABLE_TEST_UI:-false}
+      ENABLE_DOCS: ${AI_ENABLE_DOCS:-false}
+      ALLOW_INSECURE_NO_AUTH: "false"
+    volumes:
+      - ${AI_MODEL_BUNDLE_DIR:-/opt/brainmemo/model_bundle}:/app/models/model_bundle:ro
     networks:
       - brainmemo_net
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 10s
+      start_period: 45s
 
   webapi:
     build:
@@ -153,6 +167,7 @@ services:
       GoogleAuth__ClientId: ${GoogleAuth__ClientId:-}
       GoogleAuth__ClientSecret: ${GoogleAuth__ClientSecret:-}
       PhoBert__BaseUrl: ${DOCKER_PHOBERT_BASE_URL:-http://ai-service:8000}
+      PhoBert__InternalApiKey: ${PhoBert__InternalApiKey:?Set PhoBert__InternalApiKey in .env or environment}
       Llm__Provider: ${Llm__Provider:-gemini}
       Llm__ApiKey: ${Llm__ApiKey:-}
       Llm__Model: ${Llm__Model:-gemini-2.5-flash}
