@@ -1,13 +1,19 @@
-from pydantic import BaseModel, Field
+"""Backwards-compatible schema exports for BrainMemo ai-service."""
 
+from src.serving.schemas import (
+    BatchModerationRequest,
+    CommentInput,
+    ModerationAction,
+    ModerationResult,
+    ScoreRequest,
+    ScoreResponse,
+)
 
-class ScoreRequest(BaseModel):
-    text: str = Field(..., min_length=1, description="Text content to evaluate")
-
-
-class ScoreResponse(BaseModel):
-    score: float = Field(..., ge=0.0, le=1.0, description="Toxicity probability score [0, 1]")
-    flagged: bool = Field(..., description="Whether stub considers content flagged")
-    label: str = Field(..., description="Classification label")
-    model: str = Field(..., description="Model identifier")
-
+__all__ = [
+    "BatchModerationRequest",
+    "CommentInput",
+    "ModerationAction",
+    "ModerationResult",
+    "ScoreRequest",
+    "ScoreResponse",
+]

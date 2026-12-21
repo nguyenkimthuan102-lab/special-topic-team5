@@ -511,10 +511,20 @@ ai-service/venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-ai-service/models/*.onnx
-ai-service/models/*.onnx.data
-ai-service/models/*.bin
-ai-service/models/*.safetensors
+ai-service/models/**
+!ai-service/models/.gitkeep
+ai-service/artifacts/
+ai-service/data/
+ai-service/notebooks/
+ai-service/**/*.onnx
+ai-service/**/*.onnx.data
+ai-service/**/*.joblib
+ai-service/**/*.pt
+ai-service/**/*.pth
+ai-service/**/*.bin
+ai-service/**/*.safetensors
+ai-service/**/*.pkl
+ai-service/**/*.ipynb
 
 # --- Monorepo: Docker / Local Infra Data ---
 infra/**/data/
