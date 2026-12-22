@@ -342,6 +342,7 @@ export interface MockChapterItem {
   description: string | null;
   status: 'DRAFT' | 'PUBLISHED';
   accessMode: string;
+  passcode?: string | null;
   hasUnpublishedChanges: boolean;
   lastVersionNo: number;
   publishedVersionNo: number | null;
@@ -507,6 +508,69 @@ export let mockResources: Record<string, MockResourceItem[]> = JSON.parse(
   JSON.stringify(initialMockResources)
 );
 
+export function getStoredChapters(): Record<string, MockChapterItem[]> {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const stored = window.localStorage.getItem('bm_mock_chapters');
+      if (stored) {
+        return JSON.parse(stored);
+      }
+    } catch {}
+  }
+  return mockChapters;
+}
+
+export function saveStoredChapters(chapters: Record<string, MockChapterItem[]>): void {
+  mockChapters = chapters;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem('bm_mock_chapters', JSON.stringify(chapters));
+    } catch {}
+  }
+}
+
+export function getStoredVersions(): Record<string, MockVersionItem[]> {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const stored = window.localStorage.getItem('bm_mock_versions');
+      if (stored) {
+        return JSON.parse(stored);
+      }
+    } catch {}
+  }
+  return mockVersions;
+}
+
+export function saveStoredVersions(versions: Record<string, MockVersionItem[]>): void {
+  mockVersions = versions;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem('bm_mock_versions', JSON.stringify(versions));
+    } catch {}
+  }
+}
+
+export function getStoredResources(): Record<string, MockResourceItem[]> {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const stored = window.localStorage.getItem('bm_mock_resources');
+      if (stored) {
+        return JSON.parse(stored);
+      }
+    } catch {}
+  }
+  return mockResources;
+}
+
+export function saveStoredResources(resources: Record<string, MockResourceItem[]>): void {
+  mockResources = resources;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem('bm_mock_resources', JSON.stringify(resources));
+    } catch {}
+  }
+}
+
 export function resetMockCourses(): void {
   mockCourses = [...initialMockCourses];
   mockChapters = JSON.parse(JSON.stringify(initialMockChapters));
@@ -516,6 +580,9 @@ export function resetMockCourses(): void {
     try {
       window.localStorage.removeItem('bm_mock_courses');
       window.localStorage.removeItem('bm_mock_profiles');
+      window.localStorage.removeItem('bm_mock_chapters');
+      window.localStorage.removeItem('bm_mock_versions');
+      window.localStorage.removeItem('bm_mock_resources');
     } catch {
       // ignore
     }
@@ -1056,6 +1123,221 @@ export const handlers = [
     );
   }),
 
+  // Course Overview Dashboard (Figma node-id=28:7067)
+  http.get('*/api/v1/courses/:courseId/overview', ({ params, request }) => {
+    mockCourses = getStoredCourses();
+    const { courseId } = params;
+    const persona = readPersonaFromCookie(request);
+
+    if (courseId === '404' || courseId === 'not-found') {
+      return problemResponse(404, {
+        title: 'Khóa học không tồn tại',
+        status: 404,
+        code: 'COURSE_NOT_FOUND',
+        detail: 'Khóa học không tồn tại hoặc đã bị xóa.',
+      });
+    }
+
+    const foundCourse = mockCourses.find((c) => c.id === courseId);
+    const isOwner = foundCourse
+      ? foundCourse.owner?.id === mockUsers.user.id
+      : persona === 'user' && courseId === 'my-course-1';
+
+    const courseData = foundCourse || {
+      id: String(courseId),
+      name: 'Nhập môn Python - Từ Zero tới Hero',
+      description:
+        'Khóa học cung cấp lộ trình từ nền tảng cú pháp đến tư duy lập trình chuyên sâu, tích hợp thuật toán Spaced Repetition (SRS) giúp người học ghi nhớ kiến thức vĩnh viễn.',
+      coverUrl: 'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=800',
+      accessMode: 'PUBLIC',
+      status: 'UPDATING',
+      isHidden: false,
+      isDeleted: false,
+      tags: ['Python', 'Backend', 'Thuật toán', 'Tự động hóa'],
+      createdAt: '2026-08-15T08:00:00Z',
+      updatedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+      owner: {
+        id: mockUsers.user.id,
+        displayName: 'Quang Trần',
+        avatarUrl: null,
+      },
+      viewer: {
+        isOwner: Boolean(isOwner),
+        enrollmentStatus: null,
+        canReadContent: true,
+        canLearn: true,
+        hasNominated: false,
+      },
+    };
+
+    const chapters = mockChapters[String(courseId)] || [];
+    const totalChapters = chapters.length > 0 ? chapters.length : 24;
+    const publishedChapters = chapters.filter((c) => c.status === 'PUBLISHED').length || 22;
+    const draftChapters = totalChapters - publishedChapters;
+
+    return HttpResponse.json({
+      course: courseData,
+      stats: {
+        activeLearners: 1240,
+        activeLearnersChangeWeekly: 18,
+        completedLearners: 310,
+        completionRatePercent: 25,
+        completionTargetPercent: 30,
+        totalChapters,
+        publishedChapters,
+        draftChapters,
+        totalComments: 872,
+        newCommentsCount: 48,
+        avgResponseTimeHours: 2,
+        totalRatings: 320,
+        averageRating: 4.8,
+        fiveStarPercentage: 92,
+        totalRecommendations: 560,
+        systemRank: 3,
+      },
+      ranking: {
+        timeRange: 'ALL_TIME',
+        byStudents: {
+          rank: 12,
+          totalCourses: 1240,
+          percentileTop: 1.0,
+          classSize: 1240,
+        },
+        byRecommendations: {
+          rank: 3,
+          totalCourses: 1240,
+          isTop3: true,
+          totalRecommendations: 560,
+        },
+        byRatings: {
+          rank: 8,
+          totalCourses: 1240,
+          percentileTop: 0.6,
+          ratingsCount: 320,
+          averageRating: 4.8,
+        },
+      },
+      pendingSubmissions: [
+        {
+          id: 'sub-1',
+          studentName: 'Trần Minh Đức',
+          studentInitials: 'MĐ',
+          avatarBgColor: 'bg-[#0061d1]',
+          assignmentTitle: 'Bài tập 4: Đệ quy & Quy hoạch động',
+          timeAgo: '5 phút trước',
+        },
+        {
+          id: 'sub-2',
+          studentName: 'Lê Thu Trang',
+          studentInitials: 'TT',
+          avatarBgColor: 'bg-[#22b76a]',
+          assignmentTitle: 'Dự án: Xây dựng REST API với FastAPI',
+          timeAgo: '28 phút trước',
+        },
+        {
+          id: 'sub-3',
+          studentName: 'Nguyễn Hoàng Nam',
+          studentInitials: 'HN',
+          avatarBgColor: 'bg-[#39383f]',
+          assignmentTitle: 'Quiz 03: Xử lý ngoại lệ trong Python',
+          timeAgo: '1 giờ trước',
+        },
+        {
+          id: 'sub-4',
+          studentName: 'Vũ Đình Trọng',
+          studentInitials: 'ĐT',
+          avatarBgColor: 'bg-[#ff7a1a]',
+          assignmentTitle: 'Bài tập 2: Cấu trúc dữ liệu Dictionary & Set',
+          timeAgo: '2 giờ trước',
+        },
+        {
+          id: 'sub-5',
+          studentName: 'Phạm Khánh Linh',
+          studentInitials: 'KL',
+          avatarBgColor: 'bg-[#34343b]',
+          assignmentTitle: 'Capstone: Web Scraper đa luồng',
+          timeAgo: '4 giờ trước',
+        },
+      ],
+      pendingRequests: [
+        {
+          id: 'req-1',
+          studentName: 'Đặng Hải Yến',
+          studentInitials: 'HY',
+          avatarBgColor: 'bg-[#ff7a1a]',
+          studentRoleOrSchool: 'Học viên chuyển ngành • 15 phút trước',
+          timeAgo: '15 phút trước',
+        },
+        {
+          id: 'req-2',
+          studentName: 'Bùi Quốc Toàn',
+          studentInitials: 'QT',
+          avatarBgColor: 'bg-[#0061d1]',
+          studentRoleOrSchool: 'Kỹ sư Backend • 40 phút trước',
+          timeAgo: '40 phút trước',
+        },
+        {
+          id: 'req-3',
+          studentName: 'Hồ Ngọc Mai',
+          studentInitials: 'NM',
+          avatarBgColor: 'bg-[#22b76a]',
+          studentRoleOrSchool: 'Sinh viên ĐH Bách Khoa • 2 giờ trước',
+          timeAgo: '2 giờ trước',
+        },
+        {
+          id: 'req-4',
+          studentName: 'Đỗ Tuấn Khang',
+          studentInitials: 'TK',
+          avatarBgColor: 'bg-[#39383f]',
+          studentRoleOrSchool: 'Data Analyst • 3 giờ trước',
+          timeAgo: '3 giờ trước',
+        },
+        {
+          id: 'req-5',
+          studentName: 'Lương Minh Tuấn',
+          studentInitials: 'MT',
+          avatarBgColor: 'bg-[#34343b]',
+          studentRoleOrSchool: 'Học viên tự do • Hôm qua',
+          timeAgo: 'Hôm qua',
+        },
+      ],
+      reports: [
+        {
+          id: 'rep-1',
+          targetType: 'Khóa học',
+          excerpt: '"Khóa học bị trùng lặp kiến thức với khóa đã có trên diễn đàn mở mà không ghi nguồn..."',
+          reason: 'Trùng lặp nội dung',
+          reportedDate: '08/11/2026',
+          status: 'Chờ xử lý',
+        },
+        {
+          id: 'rep-2',
+          targetType: 'Bình luận',
+          excerpt: '"Spam liên kết quảng cáo nhóm telegram bên ngoài yêu cầu chuyển tiền..."',
+          reason: 'Nội dung phản cảm/Spam',
+          reportedDate: '05/11/2026',
+          status: 'Đã chấp nhận',
+        },
+        {
+          id: 'rep-3',
+          targetType: 'Bình luận',
+          excerpt: '"Học viên bình luận dùng từ ngữ kích động xúc phạm giảng viên trong phần thảo luận..."',
+          reason: 'Ngôn từ thù ghét',
+          reportedDate: '02/11/2026',
+          status: 'Đã từ chối',
+        },
+      ],
+    });
+  }),
+
+  http.post('*/api/v1/courses/:courseId/enrollment-requests/:requestId/approve', () => {
+    return new HttpResponse(null, { status: 200 });
+  }),
+
+  http.post('*/api/v1/courses/:courseId/enrollment-requests/:requestId/reject', () => {
+    return new HttpResponse(null, { status: 200 });
+  }),
+
   // Course Module Handlers (FR-CRS-01..16)
   http.get('*/api/v1/courses/:courseId', ({ params, request }) => {
     const { courseId } = params;
@@ -1373,6 +1655,7 @@ export const handlers = [
   // S3 Content & Chapter Drafting (T-S3-FE-01)
   // ==========================================
   http.get('*/api/v1/courses/:courseId/chapters', ({ params }) => {
+    mockChapters = getStoredChapters();
     const courseId = String(params.courseId);
     const list = mockChapters[courseId] || [];
     return HttpResponse.json(
@@ -1390,6 +1673,8 @@ export const handlers = [
   }),
 
   http.post('*/api/v1/courses/:courseId/chapters', async ({ params, request }) => {
+    mockChapters = getStoredChapters();
+    mockVersions = getStoredVersions();
     const courseId = String(params.courseId);
     const body = (await request.json().catch(() => ({}))) as {
       title?: string;
@@ -1434,11 +1719,14 @@ export const handlers = [
         restoredFromVersionNo: null,
       },
     ];
+    saveStoredChapters(mockChapters);
+    saveStoredVersions(mockVersions);
 
     return HttpResponse.json(newChapter, { status: 201 });
   }),
 
   http.put('*/api/v1/courses/:courseId/chapters/order', async ({ params, request }) => {
+    mockChapters = getStoredChapters();
     const courseId = String(params.courseId);
     const body = (await request.json().catch(() => ({}))) as { chapterIds?: string[] };
     const list = mockChapters[courseId] || [];
@@ -1453,12 +1741,14 @@ export const handlers = [
         }
       });
       list.sort((a, b) => a.position - b.position);
+      saveStoredChapters(mockChapters);
     }
 
     return new HttpResponse(null, { status: 204 });
   }),
 
   http.get('*/api/v1/courses/:courseId/chapters/:chapterId', ({ params }) => {
+    mockChapters = getStoredChapters();
     const courseId = String(params.courseId);
     const chapterId = String(params.chapterId);
     const list = mockChapters[courseId] || [];
@@ -1477,6 +1767,8 @@ export const handlers = [
   }),
 
   http.put('*/api/v1/courses/:courseId/chapters/:chapterId', async ({ params, request }) => {
+    mockChapters = getStoredChapters();
+    mockVersions = getStoredVersions();
     const courseId = String(params.courseId);
     const chapterId = String(params.chapterId);
     const body = (await request.json().catch(() => ({}))) as {
@@ -1523,11 +1815,14 @@ export const handlers = [
       publishedAt: null,
       restoredFromVersionNo: null,
     });
+    saveStoredChapters(mockChapters);
+    saveStoredVersions(mockVersions);
 
     return HttpResponse.json(chapter, { status: 200 });
   }),
 
   http.delete('*/api/v1/courses/:courseId/chapters/:chapterId', ({ params }) => {
+    mockChapters = getStoredChapters();
     const courseId = String(params.courseId);
     const chapterId = String(params.chapterId);
     const list = mockChapters[courseId] || [];
@@ -1535,11 +1830,13 @@ export const handlers = [
 
     if (idx !== -1) {
       list.splice(idx, 1);
+      saveStoredChapters(mockChapters);
     }
     return new HttpResponse(null, { status: 204 });
   }),
 
   http.post('*/api/v1/courses/:courseId/chapters/:chapterId/publish', ({ params }) => {
+    mockChapters = getStoredChapters();
     const courseId = String(params.courseId);
     const chapterId = String(params.chapterId);
     const list = mockChapters[courseId] || [];
@@ -1556,11 +1853,13 @@ export const handlers = [
     chapter.status = 'PUBLISHED';
     chapter.publishedVersionNo = chapter.lastVersionNo;
     chapter.hasUnpublishedChanges = false;
+    saveStoredChapters(mockChapters);
 
     return HttpResponse.json(chapter, { status: 200 });
   }),
 
   http.get('*/api/v1/courses/:courseId/chapters/:chapterId/versions', ({ params }) => {
+    mockVersions = getStoredVersions();
     const chapterId = String(params.chapterId);
     const versions = mockVersions[chapterId] || [
       {
@@ -1576,6 +1875,8 @@ export const handlers = [
   http.post(
     '*/api/v1/courses/:courseId/chapters/:chapterId/versions/:versionNo/restore',
     ({ params }) => {
+      mockChapters = getStoredChapters();
+      mockVersions = getStoredVersions();
       const courseId = String(params.courseId);
       const chapterId = String(params.chapterId);
       const versionNo = Number(params.versionNo);
@@ -1603,18 +1904,70 @@ export const handlers = [
         publishedAt: null,
         restoredFromVersionNo: versionNo,
       });
+      saveStoredChapters(mockChapters);
+      saveStoredVersions(mockVersions);
 
       return HttpResponse.json(chapter, { status: 200 });
     }
   ),
 
+  http.get('*/api/v1/courses/:courseId/chapters/:chapterId/access', ({ params }) => {
+    mockChapters = getStoredChapters();
+    const courseId = String(params.courseId);
+    const chapterId = String(params.chapterId);
+    const list = mockChapters[courseId] || [];
+    const chapter = list.find((c) => c.id === chapterId);
+    if (!chapter) {
+      return problemResponse(404, {
+        title: 'Chương không tồn tại',
+        status: 404,
+        code: 'CHAPTER_NOT_FOUND',
+      });
+    }
+    return HttpResponse.json(
+      {
+        accessMode: chapter.accessMode || 'PUBLIC',
+        passcode: chapter.passcode || '',
+        passcodeVersion: 1,
+      },
+      { status: 200 }
+    );
+  }),
+
+  http.put('*/api/v1/courses/:courseId/chapters/:chapterId/access', async ({ params, request }) => {
+    mockChapters = getStoredChapters();
+    const courseId = String(params.courseId);
+    const chapterId = String(params.chapterId);
+    const body = (await request.json().catch(() => ({}))) as {
+      accessMode?: 'PUBLIC' | 'PROTECTED';
+      passcode?: string;
+    };
+    const list = mockChapters[courseId] || [];
+    const chapter = list.find((c) => c.id === chapterId);
+    if (!chapter) {
+      return problemResponse(404, {
+        title: 'Chương không tồn tại',
+        status: 404,
+        code: 'CHAPTER_NOT_FOUND',
+      });
+    }
+    if (body.accessMode) {
+      chapter.accessMode = body.accessMode;
+      chapter.passcode = body.passcode || null;
+      saveStoredChapters(mockChapters);
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get('*/api/v1/courses/:courseId/resources', ({ params }) => {
+    mockResources = getStoredResources();
     const courseId = String(params.courseId);
     const list = mockResources[courseId] || [];
     return HttpResponse.json(list, { status: 200 });
   }),
 
   http.post('*/api/v1/courses/:courseId/resources', async ({ params, request }) => {
+    mockResources = getStoredResources();
     const courseId = String(params.courseId);
     const body = (await request.json().catch(() => ({}))) as {
       uploadKey?: string;
@@ -1652,10 +2005,12 @@ export const handlers = [
     };
 
     mockResources[courseId].push(newRes);
+    saveStoredResources(mockResources);
     return HttpResponse.json(newRes, { status: 201 });
   }),
 
   http.delete('*/api/v1/courses/:courseId/resources/:id', ({ params }) => {
+    mockResources = getStoredResources();
     const courseId = String(params.courseId);
     const resId = String(params.id);
 
@@ -1673,6 +2028,7 @@ export const handlers = [
     const idx = list.findIndex((r) => r.id === resId);
     if (idx !== -1) {
       list.splice(idx, 1);
+      saveStoredResources(mockResources);
     }
 
     return new HttpResponse(null, { status: 204 });

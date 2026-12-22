@@ -19,6 +19,8 @@ export const queryKeys = {
     all: ['courses'] as const,
     list: (params?: Record<string, unknown>) => ['courses', 'list', params ?? {}] as const,
     detail: (courseId: string) => ['courses', 'detail', courseId] as const,
+    overview: (courseId: string, timeRange?: string) =>
+      ['courses', 'overview', courseId, timeRange ?? 'ALL_TIME'] as const,
     myCourses: (params?: Record<string, unknown>) =>
       ['courses', 'myCourses', params ?? {}] as const,
     myInvitations: () => ['courses', 'myInvitations'] as const,
@@ -39,6 +41,8 @@ export const queryKeys = {
       ['content', 'chapterDraft', courseId, chapterId] as const,
     chapterVersions: (courseId: string, chapterId: string, params?: Record<string, unknown>) =>
       ['content', 'chapterVersions', courseId, chapterId, params ?? {}] as const,
+    chapterAccess: (courseId: string, chapterId: string) =>
+      ['content', 'chapterAccess', courseId, chapterId] as const,
     resources: (courseId: string) => ['content', 'resources', courseId] as const,
     resourceDownloadUrl: (courseId: string, resourceId: string) =>
       ['content', 'resourceDownloadUrl', courseId, resourceId] as const,

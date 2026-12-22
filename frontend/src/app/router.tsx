@@ -19,6 +19,7 @@ import {
   CourseFormPage,
   CourseManagementLayout,
   CourseManagementHomePage,
+  CourseOverviewPage,
 } from '@/features/course';
 import {
   ChapterListPage,
@@ -163,11 +164,19 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: '/courses/:courseId/manage',
-            element: <Navigate to="content" replace />,
+            element: <CourseOverviewPage />,
+          },
+          {
+            path: '/courses/:courseId/manage/overview',
+            element: <CourseOverviewPage />,
           },
           {
             path: '/courses/:courseId/manage/content',
             element: <ChapterListPage />,
+          },
+          {
+            path: '/courses/:courseId/manage/content/new',
+            element: <ChapterEditorPage />,
           },
           {
             path: '/courses/:courseId/manage/content/:chapterId',
