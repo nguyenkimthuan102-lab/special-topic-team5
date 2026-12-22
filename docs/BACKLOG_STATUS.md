@@ -32,7 +32,7 @@
 | T-S2-FE-01 | TODO | – | – | – |
 | T-S2-FE-02 | TODO | – | – | – |
 | T-S2-INT-01 | TODO | – | – | – |
-| T-S3-BE-01 | REVIEW | Antigravity (BE) | feat/T-S3-BE-01-content-drafting | Content Domain, Resource Library & Drafting (Batched): 15 bảng cnt_*, quản lý tài nguyên, CRUD chương, lưu nháp với khóa lạc quan (409 VERSION_CONFLICT), 7 loại Block, HTML sanitize, bảo mật snapshot không đáp án (61/61 tests pass) |
+| T-S3-BE-01 | DONE | Antigravity (BE) | feat/T-S3-BE-01-content-drafting | Content Domain, Resource Library & Drafting (Batched): 15 bảng cnt_*, quản lý tài nguyên, CRUD chương, lưu nháp với khóa lạc quan (409 VERSION_CONFLICT), 7 loại Block, HTML sanitize, bảo mật snapshot không đáp án (61/61 tests pass) |
 | T-S3-BE-02 | TODO | – | – | – |
 | T-S3-BE-03 | TODO | – | – | – |
 | T-S3-FE-01 | TODO | – | – | – |
