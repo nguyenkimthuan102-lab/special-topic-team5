@@ -9,6 +9,9 @@
     <ProjectReference Include="..\..\Modules\Notification\BrainMemo.Notification.Api\BrainMemo.Notification.Api.csproj" />
     <ProjectReference Include="..\..\Modules\Notification\BrainMemo.Notification.Contracts\BrainMemo.Notification.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Notification\BrainMemo.Notification.Infrastructure\BrainMemo.Notification.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Profile\BrainMemo.Profile.Api\BrainMemo.Profile.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Profile\BrainMemo.Profile.Contracts\BrainMemo.Profile.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Profile\BrainMemo.Profile.Infrastructure\BrainMemo.Profile.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
