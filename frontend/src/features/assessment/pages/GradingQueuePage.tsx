@@ -153,13 +153,17 @@ export function GradingQueuePage() {
     maxScore: 10,
   }));
 
-  // Combine items avoiding duplication
-  const allDisplayItems = [
-    ...mockScreenshotItems,
-    ...apiMappedItems.filter(
-      (apiItem) => !mockScreenshotItems.some((m) => m.assignmentTitle === apiItem.assignmentTitle)
-    ),
-  ];
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Combine items avoiding duplication (only include mock screenshot items in mock mode)
+  const allDisplayItems = isMock
+    ? [
+        ...mockScreenshotItems,
+        ...apiMappedItems.filter(
+          (apiItem) => !mockScreenshotItems.some((m) => m.assignmentTitle === apiItem.assignmentTitle)
+        ),
+      ]
+    : apiMappedItems;
 
   const filteredItems = allDisplayItems.filter((item) => {
     if (searchQuery.trim()) {

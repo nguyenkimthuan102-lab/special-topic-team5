@@ -256,3 +256,19 @@ export function useRejectCoursePublish() {
     },
   });
 }
+
+export function useUnpublishCoursePublish() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string): Promise<void> => {
+      return unwrapApi(
+        (apiClient as any).POST('/admin/courses/{courseId}/unpublish', {
+          params: { path: { courseId } },
+        }),
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: moderationQueryKeys.all });
+    },
+  });
+}

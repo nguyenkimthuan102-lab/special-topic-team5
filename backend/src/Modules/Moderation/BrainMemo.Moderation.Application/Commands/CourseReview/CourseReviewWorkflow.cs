@@ -27,6 +27,10 @@ public sealed record RejectCoursePublishCommand(
     Guid AdminUserId,
     string Reason) : IRequest<Result>;
 
+public sealed record UnpublishCoursePublishCommand(
+    Guid CourseId,
+    Guid AdminUserId) : IRequest<Result>;
+
 public sealed class CourseReviewWorkflowHandler(
     ICourseContract courseContract,
     IModerationRepository moderationRepository,
@@ -34,7 +38,8 @@ public sealed class CourseReviewWorkflowHandler(
     IProfileContract? profileContract = null)
     : IRequestHandler<ListCourseReviewQueueQuery, Result<PagedListResponse<CourseReviewQueueItemDto>>>,
       IRequestHandler<ApproveCoursePublishCommand, Result>,
-      IRequestHandler<RejectCoursePublishCommand, Result>
+      IRequestHandler<RejectCoursePublishCommand, Result>,
+      IRequestHandler<UnpublishCoursePublishCommand, Result>
 {
     public async Task<Result<PagedListResponse<CourseReviewQueueItemDto>>> Handle(
         ListCourseReviewQueueQuery request,
@@ -93,6 +98,37 @@ public sealed class CourseReviewWorkflowHandler(
             request.CourseId,
             null,
             "Phê duyệt xuất bản khóa học",
+            null,
+            null,
+            null,
+            clock.UtcNow);
+
+        if (logResult.IsSuccess)
+        {
+            await moderationRepository.AddAuditLogAsync(logResult.Value, ct).ConfigureAwait(false);
+            await moderationRepository.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<Result> Handle(UnpublishCoursePublishCommand request, CancellationToken ct)
+    {
+        Result result = courseContract.UnpublishCourse(request.CourseId, request.AdminUserId);
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        Result<AuditLog> logResult = AuditLog.Create(
+            Guid.NewGuid(),
+            AuditActorType.Admin,
+            request.AdminUserId,
+            AuditAction.CoursePublishRejected,
+            AuditObjectType.Course,
+            request.CourseId,
+            "Gỡ xuất bản",
+            "Admin thu hồi phê duyệt xuất bản khóa học, đưa về trạng thái Nháp.",
             null,
             null,
             null,

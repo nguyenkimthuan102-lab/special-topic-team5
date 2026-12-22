@@ -6,6 +6,7 @@ import {
   Menu,
   ScrollText,
   Server,
+  ShieldCheck,
   User,
   UserCog,
   X,
@@ -13,6 +14,7 @@ import {
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useAdminCourseReviewQueue } from '@/features/moderation/api/moderationApi';
 import { useAuth } from '@/shared/hooks';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui';
@@ -28,6 +30,7 @@ interface AdminNavItem {
 
 const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { to: '/admin', label: 'Tổng quan', labelKey: 'admin.nav.overview', icon: LayoutGrid, end: true },
+  { to: '/admin/course-reviews', label: 'Kiểm duyệt khóa học', labelKey: 'admin.nav.courseReviews', icon: ShieldCheck, end: false },
   { to: '/admin/reports', label: 'Hàng đợi báo cáo', labelKey: 'admin.nav.reportsQueue', icon: Flag, end: false },
   { to: '/admin/users', label: 'Quản lý tài khoản', labelKey: 'admin.nav.users', icon: UserCog, end: true },
   { to: '/admin/courses', label: 'Quản lý khóa học', labelKey: 'admin.nav.courses', icon: GraduationCap, end: true },
@@ -36,6 +39,16 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 
 function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
+  const { data: reviewQueueData } = useAdminCourseReviewQueue({
+    status: 'PENDING_APPROVAL',
+    page: 1,
+    pageSize: 1,
+  });
+  const pendingCount =
+    reviewQueueData?.meta?.total ??
+    reviewQueueData?.totalCount ??
+    reviewQueueData?.items?.length ??
+    0;
 
   return (
     <div className="flex h-full flex-col bg-[#141419] text-zinc-200 border-r border-[#202029]">
@@ -83,6 +96,11 @@ function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{item.label}</span>
+              {item.to === '/admin/course-reviews' && pendingCount > 0 && (
+                <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500/20 px-1.5 text-[11px] font-bold text-amber-400">
+                  {pendingCount}
+                </span>
+              )}
             </NavLink>
           );
         })}

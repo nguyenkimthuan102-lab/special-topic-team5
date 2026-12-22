@@ -21,6 +21,7 @@ public interface ICourseContract
     Result<Page<NominationFactDto>> ListNominationFacts(DateTimeOffset? after, int limit);
     Result ApproveCoursePublish(Guid courseId, Guid actorAdminId) => Result.Failure(Error.NotFound("Not implemented."));
     Result RejectCoursePublish(Guid courseId, Guid actorAdminId, string reason) => Result.Failure(Error.NotFound("Not implemented."));
+    Result UnpublishCourse(Guid courseId, Guid actorAdminId) => Result.Failure(Error.NotFound("Not implemented."));
     Result<PagedResult<CourseReviewQueueItemDto>> ListCourseReviewQueue(string? status, int page, int pageSize) =>
         Result.Success(new PagedResult<CourseReviewQueueItemDto>(Array.Empty<CourseReviewQueueItemDto>(), page, pageSize, 0));
     Result<int> CountPendingCourseReviews() => Result.Success(0);

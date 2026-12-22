@@ -222,6 +222,18 @@ public sealed class AdminModerationController(
         return result.IsSuccess ? NoContent() : MapErrorToResult(result.Error);
     }
 
+    [HttpPost("courses/{courseId:guid}/unpublish")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UnpublishCoursePublish(
+        [FromRoute] Guid courseId,
+        CancellationToken ct = default)
+    {
+        if (!await IsAdminAsync(ct) || !TryGetCallerId(out Guid adminId)) return Forbid();
+
+        var result = await sender.Send(new UnpublishCoursePublishCommand(courseId, adminId), ct).ConfigureAwait(false);
+        return result.IsSuccess ? NoContent() : MapErrorToResult(result.Error);
+    }
+
     private bool TryGetCallerId(out Guid userId)
     {
         string? raw = User.FindFirst("sub")?.Value

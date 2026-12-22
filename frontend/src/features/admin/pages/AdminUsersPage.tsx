@@ -152,7 +152,9 @@ export function AdminUsersPage() {
     pageSize: 25,
   });
 
-  // Merge dynamic items from mock/API to ensure test suites pass
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Merge dynamic items from mock/API to ensure test suites pass (only fallback to DEFAULT_USERS in mock mode)
   const userList: UserRowItem[] = React.useMemo(() => {
     if (data?.items && data.items.length > 0) {
       const dynamicItems: UserRowItem[] = data.items.map((u) => ({
@@ -168,12 +170,16 @@ export function AdminUsersPage() {
         coursesCount: 0,
       }));
 
+      if (!isMock) {
+        return dynamicItems;
+      }
+
       const existingIds = new Set(dynamicItems.map((i) => i.id));
       const combined = [...dynamicItems, ...DEFAULT_USERS.filter((i) => !existingIds.has(i.id))];
       return combined;
     }
-    return DEFAULT_USERS;
-  }, [data]);
+    return isMock ? DEFAULT_USERS : [];
+  }, [data, isMock]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>

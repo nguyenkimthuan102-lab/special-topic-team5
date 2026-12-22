@@ -4979,6 +4979,45 @@ export const handlers = [
     });
   }),
 
+  http.get('*/api/v1/admin/courses/review-queue', () => {
+    return HttpResponse.json({
+      items: [
+        {
+          courseId: '098b063c-23ca-480a-b1b1-4862a86b64ea',
+          name: '123',
+          description: 'Khóa học chờ duyệt',
+          accessMode: 'PUBLIC',
+          publishStatus: 'PENDING_APPROVAL',
+          owner: {
+            id: '01a1cb77-0375-7fb7-8b76-ecaf4cc36db6',
+            displayName: 'TS. Trần Quốc Tuấn',
+            avatarUrl: null,
+          },
+          submittedForReviewAt: new Date().toISOString(),
+          rejectionReason: null,
+        },
+      ],
+      meta: {
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+  }),
+
+  http.post('*/api/v1/admin/courses/:courseId/approve', () => {
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post('*/api/v1/admin/courses/:courseId/reject', () => {
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post('*/api/v1/admin/courses/:courseId/unpublish', () => {
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get('*/api/v1/admin/users', () => {
     return HttpResponse.json({
       items: [

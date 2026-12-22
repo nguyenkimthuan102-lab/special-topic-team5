@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/shared/ui';
 import { useToast } from '@/shared/ui/toastContext';
+import { getAccessToken } from '@/shared/api';
 import {
   useAssessmentStats,
 } from '../api/assessmentApi';
@@ -25,9 +26,10 @@ export function AssessmentStatsPage() {
     setIsExporting(true);
     try {
       // Direct file download using browser fetch & blob
+      const token = getAccessToken();
       const res = await fetch(`/api/v1/courses/${courseId}/assessment/export?format=xlsx&scope=${scope}`, {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('brainmemo_auth_token') || ''}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
 

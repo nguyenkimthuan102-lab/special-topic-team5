@@ -15,6 +15,9 @@ import {
   Wrench,
   Edit,
   ExternalLink,
+  Undo2,
+  Send,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   Button,
@@ -25,11 +28,17 @@ import {
   EmptyState,
   ErrorState,
   Skeleton,
+  useToast,
 } from '@/shared/ui';
-import { useMyCoursesQuery } from '../api/courseApi';
+import {
+  useMyCoursesQuery,
+  useSubmitAnyCourseReviewMutation,
+  useUnpublishAnyCourseMutation,
+} from '../api/courseApi';
 import defaultCourseCover from '@/assets/courses';
 
 export function CourseManagementHomePage() {
+  const { pushToast } = useToast();
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UPDATING' | 'COMPLETED' | 'PAUSED' | 'HIDDEN'>('ALL');
   const [page, setPage] = useState(1);
   const pageSize = 6;
@@ -39,6 +48,41 @@ export function CourseManagementHomePage() {
     page,
     pageSize,
   });
+
+  const unpublishMutation = useUnpublishAnyCourseMutation();
+  const submitReviewMutation = useSubmitAnyCourseReviewMutation();
+
+  const handleUnpublishCourse = async (courseId: string, courseName: string) => {
+    try {
+      await unpublishMutation.mutateAsync(courseId);
+      pushToast({
+        title: `Đã hủy xuất bản khóa học "${courseName}".`,
+        tone: 'default',
+      });
+      refetch();
+    } catch (err: any) {
+      pushToast({
+        title: err?.title ?? 'Không thể hủy xuất bản khóa học.',
+        tone: 'error',
+      });
+    }
+  };
+
+  const handleSubmitReviewCourse = async (courseId: string, courseName: string) => {
+    try {
+      await submitReviewMutation.mutateAsync(courseId);
+      pushToast({
+        title: `Đã gửi yêu cầu kiểm duyệt xuất bản "${courseName}".`,
+        tone: 'success',
+      });
+      refetch();
+    } catch (err: any) {
+      pushToast({
+        title: err?.title ?? 'Không thể gửi yêu cầu kiểm duyệt.',
+        tone: 'error',
+      });
+    }
+  };
 
   const allItems = data?.items || [];
   const filteredItems =
@@ -208,6 +252,26 @@ export function CourseManagementHomePage() {
 
                     {/* Badges on Cover matching Figma */}
                     <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                      {course.publishStatus === 'PUBLISHED' && (
+                        <span className="rounded bg-emerald-700/90 text-white px-2 py-0.5 text-xs font-semibold shadow-sm flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" /> Đã xuất bản
+                        </span>
+                      )}
+                      {course.publishStatus === 'PENDING_APPROVAL' && (
+                        <span className="rounded bg-amber-700/90 text-white px-2 py-0.5 text-xs font-semibold shadow-sm flex items-center gap-1">
+                          <Clock className="h-3 w-3" /> Chờ duyệt
+                        </span>
+                      )}
+                      {course.publishStatus === 'DRAFT' && (
+                        <span className="rounded bg-zinc-700/90 text-white px-2 py-0.5 text-xs font-semibold shadow-sm flex items-center gap-1">
+                          <FileText className="h-3 w-3" /> Bản nháp
+                        </span>
+                      )}
+                      {course.publishStatus === 'REJECTED' && (
+                        <span className="rounded bg-rose-700/90 text-white px-2 py-0.5 text-xs font-semibold shadow-sm flex items-center gap-1">
+                          <AlertTriangle className="h-3 w-3" /> Bị từ chối
+                        </span>
+                      )}
                       <span
                         className={`rounded px-2 py-0.5 text-xs font-semibold text-white shadow-sm ${
                           course.status === 'COMPLETED'
@@ -335,6 +399,26 @@ export function CourseManagementHomePage() {
                           <span>Xem trong trang khóa học</span>
                         </Link>
                       </DropdownMenuItem>
+                      {course.publishStatus === 'PUBLISHED' && (
+                        <DropdownMenuItem
+                          className="flex items-center gap-2 cursor-pointer text-amber-600 dark:text-amber-400 focus:text-amber-600"
+                          onClick={() => handleUnpublishCourse(course.id ?? '', course.name ?? '')}
+                          disabled={unpublishMutation.isPending}
+                        >
+                          <Undo2 className="h-3.5 w-3.5" />
+                          <span>Hủy xuất bản</span>
+                        </DropdownMenuItem>
+                      )}
+                      {(course.publishStatus === 'DRAFT' || course.publishStatus === 'REJECTED') && (
+                        <DropdownMenuItem
+                          className="flex items-center gap-2 cursor-pointer text-primary focus:text-primary"
+                          onClick={() => handleSubmitReviewCourse(course.id ?? '', course.name ?? '')}
+                          disabled={submitReviewMutation.isPending}
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          <span>Gửi kiểm duyệt xuất bản</span>
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>

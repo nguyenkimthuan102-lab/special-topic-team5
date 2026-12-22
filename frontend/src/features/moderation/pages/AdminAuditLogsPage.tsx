@@ -213,7 +213,9 @@ export function AdminAuditLogsPage() {
     pageSize: 25,
   });
 
-  // Merge dynamic logs from backend/mock with default high-fidelity WORM records
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Merge dynamic logs from backend/mock with default high-fidelity WORM records (fallback only in mock mode)
   const allLogs: AuditLogRowItem[] = useMemo(() => {
     if (data?.items && data.items.length > 0) {
       const dynamicItems: AuditLogRowItem[] = data.items.map((log, idx) => {
@@ -263,11 +265,14 @@ export function AdminAuditLogsPage() {
         };
       });
 
+      if (!isMock) {
+        return dynamicItems;
+      }
       const existingIds = new Set(dynamicItems.map((i) => i.id));
       return [...dynamicItems, ...DEFAULT_AUDIT_LOGS.filter((i) => !existingIds.has(i.id))];
     }
-    return DEFAULT_AUDIT_LOGS;
-  }, [data]);
+    return isMock ? DEFAULT_AUDIT_LOGS : [];
+  }, [data, isMock]);
 
   const filteredLogs = useMemo(() => {
     return allLogs.filter((item) => {

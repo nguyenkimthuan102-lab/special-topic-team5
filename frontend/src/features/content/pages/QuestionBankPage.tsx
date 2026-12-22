@@ -161,17 +161,19 @@ export function QuestionBankPage() {
     COURSES_LIST.find((c) => c.id === courseId) || COURSES_LIST[0]!
   );
 
-  // List of questions (stateful for local deletions and status updates)
-  const [questionsList, setQuestionsList] = useState<SampleQuestion[]>(INITIAL_SAMPLE_QUESTIONS);
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
 
-  // Checkbox selection state (default all 5 checked matching screenshot)
-  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([
-    'sample-q-1',
-    'sample-q-2',
-    'sample-q-3',
-    'sample-q-4',
-    'sample-q-5',
-  ]);
+  // List of questions (stateful for local deletions and status updates)
+  const [questionsList, setQuestionsList] = useState<SampleQuestion[]>(() =>
+    isMock ? INITIAL_SAMPLE_QUESTIONS : []
+  );
+
+  // Checkbox selection state (default all 5 checked matching screenshot in mock mode)
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>(() =>
+    isMock
+      ? ['sample-q-1', 'sample-q-2', 'sample-q-3', 'sample-q-4', 'sample-q-5']
+      : []
+  );
 
   // Modals state
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -215,6 +217,46 @@ export function QuestionBankPage() {
 
   const { data, refetch } = useQuestionsQuery(courseId, filterParams);
   const apiQuestions = data?.items ?? [];
+
+  useEffect(() => {
+    if (!isMock) {
+      if (apiQuestions.length > 0) {
+        setQuestionsList(
+          apiQuestions.map((q) => {
+            const diffMap: Record<number, { text: string; color: string }> = {
+              1: { text: 'Dễ', color: 'text-emerald-500' },
+              2: { text: 'Trung bình', color: 'text-amber-500' },
+              3: { text: 'Khó', color: 'text-red-500' },
+            };
+            const diffCode = q.difficultyCode ?? 2;
+            const diff = diffMap[diffCode] || { text: 'Trung bình', color: 'text-amber-500' };
+            const typeLabel =
+              q.questionType === 'MULTIPLE_CHOICE'
+                ? 'Trắc nghiệm'
+                : q.questionType === 'TRUE_FALSE'
+                ? 'Đúng/Sai'
+                : 'Tự luận';
+            return {
+              id: q.id,
+              stem: q.stem,
+              questionType: q.questionType,
+              typeLabel,
+              tags: q.tags || [],
+              difficulty: diff.text,
+              difficultyColor: diff.color,
+              points: q.defaultPoints ?? 1,
+              status: q.status,
+              statusBadge: (q.status as any) || 'READY',
+              usageText: q.usageCount && q.usageCount > 0 ? `${q.usageCount} bài học` : '—',
+              usageCount: q.usageCount ?? 0,
+            };
+          })
+        );
+      } else {
+        setQuestionsList([]);
+      }
+    }
+  }, [apiQuestions, isMock]);
 
   // Filtered local list
   const filteredQuestions = questionsList.filter((q) => {

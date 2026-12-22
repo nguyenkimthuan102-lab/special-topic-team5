@@ -1,5 +1,6 @@
+import { useMemo } from 'react';
 import { useAuth } from '@/shared/hooks';
-import { setMockPersonaCookie } from '@mocks/handlers';
+import { useHomeDiscoveryQuery } from '@/features/discovery/api/discoveryApi';
 import {
   ContinueLearningSection,
   RecentlyUpdatedSection,
@@ -24,8 +25,47 @@ export function HomeShellPage() {
 
   const isAuthenticated = status === 'authenticated' && Boolean(user);
 
+  const { data: homeData } = useHomeDiscoveryQuery();
+
+  const recentlyUpdatedCourses = useMemo(() => {
+    if (!isMockEnabled) {
+      if (!homeData?.recentlyUpdated) return [];
+      return homeData.recentlyUpdated.map((c) => ({
+        id: c.id || '',
+        title: c.name || '',
+        authorName: c.owner?.displayName || 'Tác giả',
+        categoryTag: c.tags?.[0] || 'Chung',
+        topicTag: c.tags?.[1] || c.tags?.[0] || 'Lý thuyết',
+        statusBadge: (c.status === 'COMPLETED' ? 'COMPLETED' : 'UPDATING') as 'COMPLETED' | 'UPDATING',
+        accessMode: (c.accessMode === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC') as 'PUBLIC' | 'PRIVATE',
+        learnerCountText: `${(c.learnerCount || 0).toLocaleString('vi-VN')} học viên`,
+        lessonInfoText: c.tags?.[2] || 'Khóa học chọn lọc',
+        iconType: 'python' as const,
+      }));
+    }
+    return undefined;
+  }, [homeData, isMockEnabled]);
+
+  const inProgressCourses = useMemo(() => {
+    if (!isMockEnabled) {
+      if (!homeData?.inProgress) return [];
+      return homeData.inProgress.map((c) => ({
+        id: c.id || '',
+        title: c.name || '',
+        coverUrl: c.coverUrl || undefined,
+        progressPercent: Math.round(c.progressPercent ?? 0),
+        currentLessonTitle: 'Bài học tiếp theo',
+        totalChapters: 10,
+      }));
+    }
+    return undefined;
+  }, [homeData, isMockEnabled]);
+
   const handleSelectPersona = async (persona: (typeof MOCK_PERSONAS)[number]['id']) => {
-    setMockPersonaCookie(persona);
+    if (isMockEnabled) {
+      const { setMockPersonaCookie } = await import('@mocks/handlers');
+      setMockPersonaCookie(persona);
+    }
     if (persona === 'guest') {
       await logout();
       return;
@@ -41,11 +81,11 @@ export function HomeShellPage() {
 
       {/* 1. KHU VỰC TIẾP TỤC HỌC (CHỈ HIỂN THỊ KHI ĐÃ ĐĂNG NHẬP THEO FIGMA FRAME 15:2490) */}
       {isAuthenticated && (
-        <ContinueLearningSection />
+        <ContinueLearningSection courses={inProgressCourses} />
       )}
 
       {/* 2. KHU VỰC "MỚI CẬP NHẬT" (5 DÒNG KHÓA HỌC NGANG) */}
-      <RecentlyUpdatedSection />
+      <RecentlyUpdatedSection courses={recentlyUpdatedCourses} />
 
       {/* 3. KHU VỰC "BẢNG XẾP HẠNG" (3 CỘT TOP 10: ĐỀ CỬ, ĐÁNH GIÁ, HỌC VIÊN) */}
       <LeaderboardSection />

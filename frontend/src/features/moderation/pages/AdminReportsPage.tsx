@@ -196,7 +196,9 @@ export function AdminReportsPage() {
     }
   };
 
-  // Combine default mockup rows with any dynamic items
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Combine default mockup rows with any dynamic items (only in mock mode)
   const allItems: ReportRowItem[] = React.useMemo(() => {
     if (data?.items && data.items.length > 0) {
       const dynamicItems: ReportRowItem[] = data.items.map((r, idx) => ({
@@ -219,13 +221,17 @@ export function AdminReportsPage() {
         statusLabel: r.status === 'PENDING' ? 'Chờ xử lý' : r.status === 'RESOLVED_ACCEPTED' ? 'Đã chấp nhận' : 'Đã từ chối',
       }));
 
+      if (!isMock) {
+        return dynamicItems;
+      }
+
       // Deduplicate by ID
       const existingIds = new Set(dynamicItems.map((i) => i.id));
       const combined = [...dynamicItems, ...DEFAULT_REPORT_ITEMS.filter((i) => !existingIds.has(i.id))];
       return combined;
     }
-    return DEFAULT_REPORT_ITEMS;
-  }, [data]);
+    return isMock ? DEFAULT_REPORT_ITEMS : [];
+  }, [data, isMock]);
 
   // Filtering
   const filteredItems = allItems.filter((item) => {

@@ -134,13 +134,17 @@ export function CourseGradebookPage() {
     };
   });
 
-  // Combine items
-  const allStudents = [
-    ...mockScreenshotStudents,
-    ...apiMappedStudents.filter(
-      (apiStd) => !mockScreenshotStudents.some((m) => m.displayName === apiStd.displayName)
-    ),
-  ];
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Combine items (only include mock screenshot students when mock mode is enabled)
+  const allStudents = isMock
+    ? [
+        ...mockScreenshotStudents,
+        ...apiMappedStudents.filter(
+          (apiStd) => !mockScreenshotStudents.some((m) => m.displayName === apiStd.displayName)
+        ),
+      ]
+    : apiMappedStudents;
 
   const filteredStudents = allStudents.filter((std) => {
     if (searchQuery.trim()) {

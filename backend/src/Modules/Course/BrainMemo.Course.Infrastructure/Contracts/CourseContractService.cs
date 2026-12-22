@@ -318,6 +318,26 @@ public sealed class CourseContractService(
         return Result.Success();
     }
 
+    public Result UnpublishCourse(Guid courseId, Guid actorAdminId)
+    {
+        CourseEntity? course = courseRepository.GetByIdWithTagsAsync(courseId).GetAwaiter().GetResult();
+        if (course is null)
+        {
+            return Result.Failure(Error.NotFound("Không tìm thấy khóa học."));
+        }
+
+        DateTimeOffset now = clock.UtcNow;
+        Result result = course.Unpublish(now);
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        outboxWriter.WriteAsync(course.Id, CourseEventFactory.CreateUpsertedEvent(course, now)).GetAwaiter().GetResult();
+        courseRepository.SaveChangesAsync().GetAwaiter().GetResult();
+        return Result.Success();
+    }
+
     public Result<PagedResult<CourseReviewQueueItemDto>> ListCourseReviewQueue(string? status, int page, int pageSize)
     {
         Domain.Enums.CoursePublishStatus? parsedStatus = status?.ToUpperInvariant() switch

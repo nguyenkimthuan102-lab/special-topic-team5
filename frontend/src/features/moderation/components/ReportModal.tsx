@@ -268,9 +268,7 @@ function ReportModalContent({
               className="px-5 py-2.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-2 shadow-lg shadow-red-900/30 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>
-                Gửi báo cáo<span className="sr-only"> vi phạm</span>
-              </span>
+              <span>Gửi báo cáo vi phạm</span>
             </button>
           </div>
         </form>

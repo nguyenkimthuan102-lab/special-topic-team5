@@ -4,6 +4,7 @@ using BrainMemo.Course.Application.Abstractions;
 using BrainMemo.Course.Application.Common;
 using BrainMemo.Course.Contracts.Dtos;
 using BrainMemo.Course.Contracts.Events;
+using BrainMemo.Identity.Contracts;
 using BrainMemo.Profile.Contracts;
 using BrainMemo.Profile.Contracts.Dtos;
 using BrainMemo.SharedKernel.Results;
@@ -20,7 +21,8 @@ public sealed class PublishWorkflowCommandHandler(
     ICourseRepository courseRepository,
     IOutboxWriter outboxWriter,
     IClock clock,
-    IProfileContract? profileContract = null)
+    IProfileContract? profileContract = null,
+    IIdentityContract? identityContract = null)
     : ICommandHandler<SubmitCourseForReviewCommand, CourseDto>,
       ICommandHandler<CancelCourseReviewCommand, CourseDto>,
       ICommandHandler<UnpublishCourseCommand, CourseDto>
@@ -66,9 +68,20 @@ public sealed class PublishWorkflowCommandHandler(
             return Result.Failure<CourseDto>(Error.NotFound("Không tìm thấy khóa học."));
         }
 
-        if (course.OwnerUserId != actorUserId)
+        bool isOwner = course.OwnerUserId == actorUserId;
+        if (!isOwner)
         {
-            return Result.Failure<CourseDto>(Error.Forbidden("Chỉ Chủ khóa mới có quyền thực hiện thao tác này."));
+            bool isAdmin = false;
+            if (identityContract != null)
+            {
+                Result<bool> adminResult = await identityContract.IsAdmin(actorUserId, ct).ConfigureAwait(false);
+                isAdmin = adminResult.IsSuccess && adminResult.Value;
+            }
+
+            if (!isAdmin)
+            {
+                return Result.Failure<CourseDto>(Error.Forbidden("Chỉ Chủ khóa hoặc Quản trị viên mới có quyền thực hiện thao tác này."));
+            }
         }
 
         DateTimeOffset now = clock.UtcNow;

@@ -118,10 +118,16 @@ export interface CourseReviewQueueItemDto {
 
 export interface PagedListResponse<T> {
   items: T[];
-  totalCount: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
+  totalCount?: number;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
+  meta?: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export interface CreateReportRequest {

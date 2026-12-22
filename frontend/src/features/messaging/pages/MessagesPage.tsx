@@ -71,8 +71,10 @@ export function MessagesPage() {
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [userSearchText, setUserSearchText] = useState('');
 
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
   // Local state for instant reactivity and mock fallback
-  const [storedConvs, setStoredConvs] = useState<StoredConversation[]>(getStoredConversations());
+  const [storedConvs, setStoredConvs] = useState<StoredConversation[]>(() => isMock ? getStoredConversations() : []);
   const [localMessagesMap, setLocalMessagesMap] = useState<Record<string, StoredMessage[]>>({});
 
   // API hooks
@@ -85,18 +87,18 @@ export function MessagesPage() {
     if (convData?.items && convData.items.length > 0) {
       return convData.items;
     }
-    return storedConvs;
-  }, [convData, storedConvs]);
+    return isMock ? storedConvs : [];
+  }, [convData, storedConvs, isMock]);
 
   // Selected conversation ID from URL params or first item
-  const selectedConvId = searchParams.get('c') || (conversations[0]?.id ?? 'conv-tri');
+  const selectedConvId = searchParams.get('c') || (conversations[0]?.id ?? (isMock ? 'conv-tri' : ''));
 
   // Active conversation object
   const activeConv = useMemo(() => {
     return conversations.find((c) => c.id === selectedConvId) || conversations[0] || null;
   }, [conversations, selectedConvId]);
 
-  const activeId = activeConv?.id ?? 'conv-tri';
+  const activeId = activeConv?.id ?? (isMock ? 'conv-tri' : '');
 
   // API query for messages
   const { data: messagesData } = useMessagesQuery(activeId);
@@ -108,11 +110,11 @@ export function MessagesPage() {
     if (messagesData?.items && messagesData.items.length > 0) {
       return messagesData.items;
     }
-    if (activeId) {
+    if (isMock && activeId) {
       return localMessagesMap[activeId] ?? getStoredMessages(activeId);
     }
     return [];
-  }, [messagesData, activeId, localMessagesMap]);
+  }, [messagesData, activeId, localMessagesMap, isMock]);
 
   // Sync selected conversation to URL if not set
   useEffect(() => {

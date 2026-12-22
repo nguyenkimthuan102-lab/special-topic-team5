@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
+  getAccessToken,
   queryKeys,
   unwrapApi,
   uploadFileToStorage,
@@ -683,10 +684,11 @@ export function useImportQuestionsMutation(courseId: string) {
       const formData = new FormData();
       formData.append('file', file);
 
+      const token = getAccessToken();
       const response = await fetch(`/api/v1/courses/${courseId}/questions/import`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('brainmemo_access_token') || ''}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: formData,
       });

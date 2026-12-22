@@ -9,6 +9,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Skeleton, ErrorState, useToast } from '@/shared/ui';
+import { apiClient, unwrapApi } from '@/shared/api';
 import { useMyBookmarksQuery } from '../api/learningApi';
 import defaultCourseCover from '@/assets/courses';
 
@@ -117,20 +118,20 @@ export function MyBookmarksPage() {
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Merge API data with rich visual fallbacks if API data is minimal
+  // Use real API bookmarks when mock is disabled, or fallback when mock enabled
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
   const bookmarks: EnrichedBookmark[] = (
-    rawBookmarks.length > 0 ? (rawBookmarks as EnrichedBookmark[]) : FALLBACK_BOOKMARKS
+    rawBookmarks.length > 0 ? (rawBookmarks as EnrichedBookmark[]) : isMock ? FALLBACK_BOOKMARKS : []
   ).filter((b) => !removedIds.includes(b.courseId));
 
   const handleRemoveBookmark = async (courseId: string, courseName: string) => {
     try {
       setRemovedIds((prev) => [...prev, courseId]);
-      await fetch(`/api/v1/courses/${courseId}/bookmark`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: 'Bearer mock-access-token-user',
-        },
-      });
+      await unwrapApi(
+        apiClient.DELETE('/courses/{courseId}/bookmark', {
+          params: { path: { courseId } },
+        })
+      );
       pushToast({
         title: 'Đã xóa bookmark',
         description: `Đã xóa đánh dấu lưu cho "${courseName}".`,

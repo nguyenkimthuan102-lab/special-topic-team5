@@ -753,6 +753,40 @@ export function useUnpublishCourseMutation(courseId: string) {
   });
 }
 
+export function useUnpublishAnyCourseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/unpublish', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated, courseId) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
+export function useSubmitAnyCourseReviewMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/submit-review', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated, courseId) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
 
 
 

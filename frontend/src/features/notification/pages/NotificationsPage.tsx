@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Check,
@@ -11,6 +11,7 @@ import {
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
   useNotificationsQuery,
+  type NotificationDto,
 } from '../api/notificationApi';
 import {
   SCREENSHOT_NOTIFICATIONS,
@@ -19,23 +20,77 @@ import {
 } from '../components/notificationsMockData';
 import { RichNotificationCard } from '../components/RichNotificationCard';
 
+function mapDtoToRichNotification(dto: NotificationDto): RichNotificationItem {
+  const typeCategoryMap: Record<
+    string,
+    {
+      category: string;
+      categoryType: RichNotificationItem['categoryType'];
+      iconType: RichNotificationItem['iconType'];
+    }
+  > = {
+    ENROLLMENT_INVITE_JOIN: { category: 'Lời mời nhóm', categoryType: 'LEARNING', iconType: 'group' },
+    ENROLLMENT: { category: 'Khóa học', categoryType: 'LEARNING', iconType: 'course' },
+    COMMENT: { category: 'Tương tác', categoryType: 'INTERACTION', iconType: 'comment' },
+    GRADE_FEEDBACK: { category: 'Đánh giá', categoryType: 'LEARNING', iconType: 'grade' },
+    NEW_CHAPTER: { category: 'Chương mới', categoryType: 'LEARNING', iconType: 'chapter' },
+    REPORT_RESULT: { category: 'Bảo mật & Kiểm duyệt', categoryType: 'SECURITY', iconType: 'security' },
+    SANCTION: { category: 'Quy chuẩn cộng đồng', categoryType: 'SECURITY', iconType: 'warning' },
+    SYSTEM_ANNOUNCEMENT: { category: 'Hệ thống', categoryType: 'SYSTEM', iconType: 'server' },
+  };
+
+  const info = typeCategoryMap[dto.type] || {
+    category: 'Thông báo',
+    categoryType: 'SYSTEM',
+    iconType: 'server',
+  };
+
+  const createdTime = new Date(dto.createdAt).getTime();
+  const diffHours = (Date.now() - createdTime) / (1000 * 60 * 60);
+  const timeSection: RichNotificationItem['timeSection'] =
+    diffHours < 24 ? 'TODAY' : diffHours < 24 * 7 ? 'THIS_WEEK' : 'OLDER';
+
+  return {
+    id: dto.id,
+    category: info.category,
+    categoryType: info.categoryType,
+    timeAgo: new Date(dto.createdAt).toLocaleDateString('vi-VN'),
+    isUnread: !dto.readAt,
+    iconType: info.iconType,
+    title: dto.title || 'Thông báo mới',
+    body: dto.body || '',
+    timeSection,
+  };
+}
+
 export function NotificationsPage() {
   const navigate = useNavigate();
   const { pushToast } = useToast();
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
 
   const [notifications, setNotifications] = useState<RichNotificationItem[]>(
-    SCREENSHOT_NOTIFICATIONS
+    isMock ? SCREENSHOT_NOTIFICATIONS : []
   );
   const [selectedCategory, setSelectedCategory] =
     useState<NotificationCategory>('ALL');
   const [page, setPage] = useState(1);
 
   // Keep hook queries & mutations active
-  useNotificationsQuery({
+  const { data: apiNotifications } = useNotificationsQuery({
     unreadOnly: selectedCategory === 'UNREAD',
     page,
     pageSize: 10,
   });
+
+  useEffect(() => {
+    if (!isMock) {
+      if (apiNotifications?.items) {
+        setNotifications(apiNotifications.items.map(mapDtoToRichNotification));
+      } else {
+        setNotifications([]);
+      }
+    }
+  }, [apiNotifications, isMock]);
 
   const { mutate: markReadMutation } = useMarkNotificationReadMutation();
   const { mutate: markAllReadMutation } = useMarkAllNotificationsReadMutation();
@@ -178,6 +233,7 @@ export function NotificationsPage() {
           {/* Tất cả */}
           <button
             type="button"
+            aria-label="Tất cả"
             onClick={() => {
               setSelectedCategory('ALL');
               setPage(1);
@@ -194,6 +250,7 @@ export function NotificationsPage() {
           {/* Chưa đọc */}
           <button
             type="button"
+            aria-label="Chưa đọc"
             onClick={() => {
               setSelectedCategory('UNREAD');
               setPage(1);

@@ -123,7 +123,7 @@ export function CourseDiscoveryPage() {
   }, [selectedTags, dynamicTags]);
 
   // Keep API query connected
-  useSearchCoursesQuery({
+  const { data: searchData } = useSearchCoursesQuery({
     q: qParam,
     tag: tagParam,
     accessMode: accessModeParam || undefined,
@@ -196,8 +196,27 @@ export function CourseDiscoveryPage() {
     }
   };
 
-  // Filter courses based on active filters
-  const filteredCourses = useMemo(() => {
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Filter courses based on active filters (or real API results when mock is disabled)
+  const filteredCourses: DiscoveryCourseItem[] = useMemo(() => {
+    if (!isMock) {
+      if (!searchData?.items) return [];
+      return searchData.items.map((card) => ({
+        id: card.id || '',
+        name: card.name || '',
+        slug: card.id || '',
+        accessMode: (card.accessMode as 'PUBLIC' | 'PRIVATE') || 'PUBLIC',
+        status: (card.status as 'UPDATING' | 'COMPLETED' | 'PAUSED') || 'UPDATING',
+        instructor: card.owner?.displayName || 'Giảng viên',
+        learnerCount: card.learnerCount || 0,
+        ratingAvg: card.ratingAvg || 0,
+        tags: card.tags || [],
+        category: card.tags?.[0] || 'Tổng hợp',
+        coverUrl: card.coverUrl || '',
+      }));
+    }
+
     return SCREENSHOT_COURSES.filter((course: DiscoveryCourseItem) => {
       // Keyword search
       if (qParam) {

@@ -55,15 +55,22 @@ export function MessagesDropdown({ className }: MessagesDropdownProps) {
   const { data: apiData } = useConversationsQuery({ enabled: isAuth });
   const { data: unreadApiData } = useUnreadMessagesCountQuery(isAuth);
 
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
   const [storedConvs, setStoredConvs] = useState<StoredConversation[]>([]);
 
   useEffect(() => {
-    setStoredConvs(getStoredConversations());
-  }, [open]);
+    if (isMock) {
+      setStoredConvs(getStoredConversations());
+    }
+  }, [open, isMock]);
 
   // Merge API data or fallback
   const conversations: (ConversationDto | StoredConversation)[] =
-    (apiData?.items && apiData.items.length > 0) ? apiData.items : storedConvs;
+    (apiData?.items && apiData.items.length > 0)
+      ? apiData.items
+      : isMock
+      ? storedConvs
+      : [];
 
   const totalUnread =
     unreadApiData?.unreadCount ??
