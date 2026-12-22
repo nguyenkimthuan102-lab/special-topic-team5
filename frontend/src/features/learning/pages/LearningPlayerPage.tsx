@@ -40,7 +40,6 @@ import { ChapterPasscodeModal } from '../components/ChapterPasscodeModal';
 import { GuestBanner } from '../components/GuestBanner';
 import { BookmarkButton } from '../components/BookmarkButton';
 import { CommentSection } from '../components/CommentSection';
-import { SeamlessSampleLesson } from '../components/SeamlessSampleLesson';
 import { useAuth } from '@/shared/hooks';
 
 function getInitials(label: string): string {
@@ -159,9 +158,9 @@ export function LearningPlayerPage() {
     );
   }
 
-  const courseTitle = course?.name || 'Nhập môn Python - Từ Zero tới Hero';
-  const displayName = profile?.displayName?.trim() || user?.email || 'Quang Tiến';
-  const progressPercent = progress?.percent ?? 45; // Default 45% as in mockup if newly started
+  const courseTitle = course?.name || 'Khóa học';
+  const displayName = profile?.displayName?.trim() || user?.email || 'Học viên';
+  const progressPercent = progress?.percent ?? 0;
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background text-foreground">
@@ -213,7 +212,7 @@ export function LearningPlayerPage() {
             <MessageSquare className="h-3.5 w-3.5 text-primary" />
             <span className="hidden lg:inline">Hỏi đáp</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-primary/15 text-primary font-bold">
-              {qaSummary?.totalComments ?? 12}
+              {qaSummary?.totalComments ?? 0}
             </span>
           </Button>
 
@@ -367,10 +366,6 @@ export function LearningPlayerPage() {
                     {chapterContent.title}
                   </h1>
 
-                  <div className="flex items-center justify-center sm:justify-start gap-2 pt-1 text-xs text-muted-foreground font-medium">
-                    <span>- Cập nhật 2 ngày trước -</span>
-                  </div>
-
                   {chapterContent.description && (
                     <p className="text-sm sm:text-base text-muted-foreground leading-relaxed pt-2">
                       {chapterContent.description}
@@ -380,7 +375,9 @@ export function LearningPlayerPage() {
 
                 {/* Main Chapter Content: Seamless continuous reading */}
                 {chapterContent.blocks.length === 0 ? (
-                  <SeamlessSampleLesson />
+                  <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+                    Chương học này hiện chưa có nội dung bài học.
+                  </div>
                 ) : (
                   <div className="space-y-6">
                     {chapterContent.blocks.map((block, idx) => (

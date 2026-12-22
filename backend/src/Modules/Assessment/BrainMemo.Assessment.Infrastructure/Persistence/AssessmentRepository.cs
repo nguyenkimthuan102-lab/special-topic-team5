@@ -337,6 +337,15 @@ public class AssessmentRepository : IAssessmentRepository
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<CourseReview>> GetLatestReviewsAsync(int limit, CancellationToken ct = default)
+    {
+        var take = Math.Clamp(limit, 1, 50);
+        return await _db.CourseReviews
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(take)
+            .ToListAsync(ct);
+    }
+
     public async Task<int> CountReviewsByCourseIdAsync(Guid courseId, CancellationToken ct = default)
     {
         return await _db.CourseReviews

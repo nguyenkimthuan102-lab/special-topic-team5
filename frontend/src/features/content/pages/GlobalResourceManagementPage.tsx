@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueries } from '@tanstack/react-query';
 import {
   Search,
   ArrowRight,
@@ -8,8 +9,10 @@ import {
   UserCheck,
   CheckCircle2,
 } from 'lucide-react';
+import { apiClient, queryKeys, unwrapApi } from '@/shared/api';
 import { Input, Button } from '@/shared/ui';
 import { useMyCoursesQuery } from '@/features/course/api/courseApi';
+import type { ResourceDto } from '../api/contentApi';
 
 interface CourseStorageItem {
   id: string;
@@ -18,90 +21,134 @@ interface CourseStorageItem {
   chaptersCount: number;
   accessMode: 'PUBLIC' | 'PRIVATE' | 'ONLY_ME';
   filesCount: number;
-  usedGb: number;
+  usedBytes: number;
   usedPercent: number;
-  thumbnail?: string;
 }
 
-const DEFAULT_COURSES_STORAGE: CourseStorageItem[] = [
-  {
-    id: 'my-course-1',
-    title: 'Python cơ bản cho người mới',
-    updatedAtText: 'Cập nhật 2 ngày trước',
-    chaptersCount: 8,
-    accessMode: 'PUBLIC',
-    filesCount: 42,
-    usedGb: 1.2,
-    usedPercent: 50,
-  },
-  {
-    id: 'course-web-02',
-    title: 'Lập trình Web Django & FastAPI',
-    updatedAtText: 'Cập nhật 5 ngày trước',
-    chaptersCount: 14,
-    accessMode: 'PRIVATE',
-    filesCount: 28,
-    usedGb: 0.7,
-    usedPercent: 29,
-  },
-  {
-    id: 'course-dsa-03',
-    title: 'Cấu trúc dữ liệu & Giải thuật',
-    updatedAtText: 'Cập nhật 1 tuần trước',
-    chaptersCount: 12,
-    accessMode: 'PUBLIC',
-    filesCount: 19,
-    usedGb: 0.4,
-    usedPercent: 17,
-  },
-  {
-    id: 'course-ml-04',
-    title: 'Học máy & Xử lý dữ liệu Pandas',
-    updatedAtText: 'Cập nhật 2 tuần trước',
-    chaptersCount: 4,
-    accessMode: 'ONLY_ME',
-    filesCount: 6,
-    usedGb: 0.1,
-    usedPercent: 4,
-  },
-];
+const QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
+
+function formatStorageSize(bytes: number): string {
+  if (bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1).replace('.', ',')} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1).replace('.', ',')} MB`;
+  const gb = mb / 1024;
+  return `${gb.toFixed(2).replace('.', ',')} GB`;
+}
 
 export function GlobalResourceManagementPage() {
   const navigate = useNavigate();
-  const { data: myCourses } = useMyCoursesQuery({ relation: 'OWNED' });
+  const { data: myCourses } = useMyCoursesQuery({ relation: 'OWNED', pageSize: 50 });
 
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'DESC' | 'ASC'>('DESC');
   const [page, setPage] = useState(1);
 
-  // Merge real courses from API if available
-  const coursesList: CourseStorageItem[] = useMemo(() => {
-    const items = myCourses?.items;
-    if (!items || items.length === 0) {
-      return DEFAULT_COURSES_STORAGE;
-    }
-    return DEFAULT_COURSES_STORAGE.map((def, idx) => {
-      const real = items[idx];
-      if (real) {
+  const ownedItems = myCourses?.items ?? [];
+
+  const resourceQueries = useQueries({
+    queries: ownedItems
+      .filter((c) => Boolean(c.id))
+      .map((c) => {
+        const courseId = c.id!;
         return {
-          ...def,
-          id: real.id || def.id,
-          title: (real as any)?.title || (real as any)?.name || def.title,
+          queryKey: queryKeys.content.resources(courseId),
+          queryFn: async (): Promise<ResourceDto[]> => {
+            return unwrapApi(
+              apiClient.GET('/courses/{courseId}/resources', {
+                params: { path: { courseId } },
+              })
+            );
+          },
+          staleTime: 30_000,
         };
+      }),
+  });
+
+  const { coursesList, totalUsedBytes, kindBreakdown } = useMemo(() => {
+    const kindTotals: Record<'VIDEO' | 'IMAGE' | 'AUDIO' | 'PDF' | 'ARCHIVE' | 'OTHER', number> = {
+      VIDEO: 0,
+      IMAGE: 0,
+      AUDIO: 0,
+      PDF: 0,
+      ARCHIVE: 0,
+      OTHER: 0,
+    };
+
+    let grandTotalBytes = 0;
+
+    const perCourseRaw = ownedItems.map((course, idx) => {
+      const resources = resourceQueries[idx]?.data ?? [];
+      let courseBytes = 0;
+      for (const res of resources) {
+        const bytes = res.sizeBytes ?? 0;
+        courseBytes += bytes;
+        grandTotalBytes += bytes;
+        const kind = (res.kind ?? 'OTHER') as keyof typeof kindTotals;
+        if (kind in kindTotals) {
+          kindTotals[kind] += bytes;
+        } else {
+          kindTotals.OTHER += bytes;
+        }
       }
-      return def;
+
+      const updatedDate = (course as any).updatedAt
+        ? `Cập nhật ${new Date((course as any).updatedAt).toLocaleDateString('vi-VN')}`
+        : 'Chưa cập nhật';
+
+      return {
+        id: course.id || '',
+        title: course.name || 'Khóa học',
+        updatedAtText: updatedDate,
+        chaptersCount: (course as any).chapterCount ?? 0,
+        accessMode: ((course.accessMode as 'PUBLIC' | 'PRIVATE' | 'ONLY_ME') || 'PUBLIC'),
+        filesCount: resources.length,
+        usedBytes: courseBytes,
+      };
     });
-  }, [myCourses]);
+
+    const list: CourseStorageItem[] = perCourseRaw.map((c) => ({
+      ...c,
+      usedPercent: grandTotalBytes > 0 ? Math.round((c.usedBytes / grandTotalBytes) * 100) : 0,
+    }));
+
+    const pct = (bytes: number) =>
+      grandTotalBytes > 0 ? Number(((bytes / grandTotalBytes) * 100).toFixed(1)) : 0;
+
+    return {
+      coursesList: list,
+      totalUsedBytes: grandTotalBytes,
+      kindBreakdown: [
+        { key: 'VIDEO', label: 'Video', color: '#ff7a1a', bytes: kindTotals.VIDEO, percent: pct(kindTotals.VIDEO) },
+        { key: 'IMAGE', label: 'Hình ảnh', color: '#3b82f6', bytes: kindTotals.IMAGE, percent: pct(kindTotals.IMAGE) },
+        { key: 'AUDIO', label: 'Tệp âm thanh', color: '#10b981', bytes: kindTotals.AUDIO, percent: pct(kindTotals.AUDIO) },
+        { key: 'PDF', label: 'PDF & Ebook', color: '#8b5cf6', bytes: kindTotals.PDF, percent: pct(kindTotals.PDF) },
+        { key: 'ARCHIVE', label: 'Tệp nén ZIP/RAR', color: '#ec4899', bytes: kindTotals.ARCHIVE, percent: pct(kindTotals.ARCHIVE) },
+        { key: 'OTHER', label: 'Tệp định dạng khác', color: '#6b7280', bytes: kindTotals.OTHER, percent: pct(kindTotals.OTHER) },
+      ],
+    };
+  }, [ownedItems, resourceQueries]);
 
   const filteredCourses = useMemo(() => {
-    let result = coursesList.filter((c) =>
+    const result = coursesList.filter((c) =>
       c.title.toLowerCase().includes(search.trim().toLowerCase())
     );
     result.sort((a, b) =>
-      sortOrder === 'DESC' ? b.usedGb - a.usedGb : a.usedGb - b.usedGb
+      sortOrder === 'DESC' ? b.usedBytes - a.usedBytes : a.usedBytes - b.usedBytes
     );
     return result;
   }, [coursesList, search, sortOrder]);
+
+  const pageSize = 50;
+  const totalPages = Math.max(1, Math.ceil(filteredCourses.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedCourses = filteredCourses.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const usedRatio = Math.min(1, totalUsedBytes / QUOTA_BYTES);
+  const usedQuotaPercent = Math.round(usedRatio * 100);
+  const remainingBytes = Math.max(0, QUOTA_BYTES - totalUsedBytes);
 
   const getAccessBadge = (mode: 'PUBLIC' | 'PRIVATE' | 'ONLY_ME') => {
     switch (mode) {
@@ -151,7 +198,6 @@ export function GlobalResourceManagementPage() {
           {/* Circular donut chart gauge */}
           <div className="lg:col-span-4 flex flex-col items-center justify-center">
             <div className="relative w-44 h-44 flex items-center justify-center">
-              {/* SVG circular progress */}
               <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                 <circle
                   cx="50"
@@ -168,7 +214,7 @@ export function GlobalResourceManagementPage() {
                   className="stroke-[#ff7a1a]"
                   strokeWidth="8"
                   strokeDasharray="251.2"
-                  strokeDashoffset={251.2 * (1 - 0.48)}
+                  strokeDashoffset={251.2 * (1 - usedRatio)}
                   strokeLinecap="round"
                   fill="transparent"
                 />
@@ -177,10 +223,10 @@ export function GlobalResourceManagementPage() {
               {/* Center text */}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span className="text-2xl font-bold font-serif text-foreground">
-                  2,4 GB
+                  {formatStorageSize(totalUsedBytes)}
                 </span>
                 <span className="text-xs text-muted-foreground font-medium">
-                  48% đã dùng
+                  {usedQuotaPercent}% đã dùng
                 </span>
                 <span className="text-[11px] text-muted-foreground/60">
                   Tổng số: 5,0 GB
@@ -191,7 +237,7 @@ export function GlobalResourceManagementPage() {
             {/* Bottom green pill */}
             <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/30">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Còn trống 2,6 GB</span>
+              <span>Còn trống {formatStorageSize(remainingBytes)}</span>
             </div>
           </div>
 
@@ -199,80 +245,34 @@ export function GlobalResourceManagementPage() {
           <div className="lg:col-span-8 space-y-6">
             {/* Multi-segment progress bar */}
             <div className="h-4 w-full rounded-full bg-muted/40 flex overflow-hidden">
-              <div style={{ width: '62.5%' }} className="bg-[#ff7a1a]" title="Video: 62.5%" />
-              <div style={{ width: '16.7%' }} className="bg-[#3b82f6]" title="Hình ảnh: 16.7%" />
-              <div style={{ width: '8.3%' }} className="bg-[#10b981]" title="Tệp âm thanh: 8.3%" />
-              <div style={{ width: '8.3%' }} className="bg-[#8b5cf6]" title="PDF & Ebook: 8.3%" />
-              <div style={{ width: '4.2%' }} className="bg-[#ec4899]" title="Tệp nén ZIP/RAR: 4.2%" />
+              {kindBreakdown.map(
+                (item) =>
+                  item.percent > 0 && (
+                    <div
+                      key={item.key}
+                      style={{ width: `${item.percent}%`, backgroundColor: item.color }}
+                      title={`${item.label}: ${item.percent}%`}
+                    />
+                  )
+              )}
             </div>
 
             {/* Category legends grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-4 gap-x-6">
-              {/* Video */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#ff7a1a]" />
-                  <span className="text-xs font-medium text-foreground">Video</span>
+              {kindBreakdown.map((item) => (
+                <div key={item.key} className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="text-xs font-medium text-foreground">{item.label}</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground pl-4.5">
+                    {formatStorageSize(item.bytes)} · {item.percent}%
+                  </div>
                 </div>
-                <div className="text-xs text-muted-foreground pl-4.5">
-                  1,5 GB · 62,5%
-                </div>
-              </div>
-
-              {/* Hình ảnh */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#3b82f6]" />
-                  <span className="text-xs font-medium text-foreground">Hình ảnh</span>
-                </div>
-                <div className="text-xs text-muted-foreground pl-4.5">
-                  0,4 GB · 16,7%
-                </div>
-              </div>
-
-              {/* Tệp âm thanh */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#10b981]" />
-                  <span className="text-xs font-medium text-foreground">Tệp âm thanh</span>
-                </div>
-                <div className="text-xs text-muted-foreground pl-4.5">
-                  0,2 GB · 8,3%
-                </div>
-              </div>
-
-              {/* PDF & Ebook */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#8b5cf6]" />
-                  <span className="text-xs font-medium text-foreground">PDF & Ebook</span>
-                </div>
-                <div className="text-xs text-muted-foreground pl-4.5">
-                  0,2 GB · 8,3%
-                </div>
-              </div>
-
-              {/* Tệp nén ZIP/RAR */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#ec4899]" />
-                  <span className="text-xs font-medium text-foreground">Tệp nén ZIP/RAR</span>
-                </div>
-                <div className="text-xs text-muted-foreground pl-4.5">
-                  0,1 GB · 4,2%
-                </div>
-              </div>
-
-              {/* Tệp định dạng khác */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#6b7280]" />
-                  <span className="text-xs font-medium text-foreground">Tệp định dạng khác</span>
-                </div>
-                <div className="text-xs text-muted-foreground pl-4.5">
-                  0,0 GB · 0%
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
@@ -280,7 +280,6 @@ export function GlobalResourceManagementPage() {
 
       {/* 3. SECTION: DUNG LƯỢNG THEO KHÓA HỌC */}
       <div className="space-y-4">
-        {/* Title with left orange line */}
         <div className="flex items-center gap-2">
           <div className="h-5 w-1 bg-[#ff7a1a] rounded-full" />
           <h2 className="text-base font-serif font-bold text-foreground">
@@ -295,7 +294,7 @@ export function GlobalResourceManagementPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm khóa học theo tiêu đề hoặc thẻ..."
+              placeholder="Tìm khóa học theo tiêu đề..."
               className="pl-10 h-10 rounded-xl bg-card border-border/80 text-xs text-foreground placeholder:text-muted-foreground/60"
             />
           </div>
@@ -327,14 +326,14 @@ export function GlobalResourceManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {filteredCourses.length === 0 ? (
+                {pagedCourses.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-12 text-center text-muted-foreground text-xs">
-                      Không tìm thấy khóa học nào phù hợp.
+                      Bạn chưa có khóa học nào hoặc không tìm thấy khóa học phù hợp.
                     </td>
                   </tr>
                 ) : (
-                  filteredCourses.map((c) => (
+                  pagedCourses.map((c) => (
                     <tr key={c.id} className="hover:bg-muted/15 transition-colors">
                       {/* Course info */}
                       <td className="py-4 px-6">
@@ -349,7 +348,8 @@ export function GlobalResourceManagementPage() {
                               {c.title}
                             </div>
                             <div className="text-[11px] text-muted-foreground mt-0.5">
-                              {c.updatedAtText} · {c.chaptersCount} chương
+                              {c.updatedAtText}
+                              {c.chaptersCount > 0 ? ` · ${c.chaptersCount} chương` : ''}
                             </div>
                           </div>
                         </div>
@@ -370,7 +370,7 @@ export function GlobalResourceManagementPage() {
                         <div className="space-y-1.5 min-w-[140px] max-w-[200px]">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-[#ff7a1a] text-xs">
-                              {c.usedGb.toFixed(1).replace('.', ',')} GB
+                              {formatStorageSize(c.usedBytes)}
                             </span>
                             <span className="text-[11px] text-muted-foreground">
                               {c.usedPercent}% tổng dùng
@@ -406,25 +406,26 @@ export function GlobalResourceManagementPage() {
           {/* Pagination Footer */}
           <div className="px-6 py-3 border-t border-border/70 flex items-center justify-between text-xs text-muted-foreground bg-muted/10">
             <span>
-              Hiển thị 1 - {filteredCourses.length} trong tổng số {filteredCourses.length} khóa học (Tối đa 50 / trang)
+              Hiển thị {pagedCourses.length} trong tổng số {filteredCourses.length} khóa học
             </span>
             <div className="flex items-center gap-1">
               <Button
                 variant="outline"
                 size="sm"
-                disabled={page <= 1}
+                disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="h-8 w-8 p-0"
               >
                 &lt;
               </Button>
               <span className="h-8 w-8 flex items-center justify-center rounded-lg bg-[#ff7a1a] text-white font-semibold text-xs">
-                {page}
+                {safePage}
               </span>
               <Button
                 variant="outline"
                 size="sm"
-                disabled
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 className="h-8 w-8 p-0"
               >
                 &gt;

@@ -392,7 +392,7 @@ public sealed class CourseRepository(CourseDbContext dbContext) : ICourseReposit
     {
         IQueryable<CourseEntity> query = dbContext.Courses
             .Include(c => c.Tags)
-            .Where(c => c.DeletedAt == null && c.HiddenAt == null && c.AccessMode == CourseAccessMode.Public)
+            .Where(c => c.DeletedAt == null && c.HiddenAt == null && c.PublishStatus == BrainMemo.Course.Domain.Enums.CoursePublishStatus.Published && c.AccessMode == CourseAccessMode.Public)
             .OrderBy(c => c.Id);
 
         if (afterId.HasValue)
@@ -417,7 +417,8 @@ public sealed class CourseRepository(CourseDbContext dbContext) : ICourseReposit
             Tags: c.Tags.Select(t => t.Tag).ToArray(),
             Revision: c.Revision,
             CreatedAt: c.CreatedAt,
-            UpdatedAt: c.UpdatedAt)).ToList();
+            UpdatedAt: c.UpdatedAt,
+            CoverStorageKey: c.CoverStorageKey)).ToList();
 
         Guid? nextAfterId = items.Count > 0 ? items[^1].Id : null;
         return new Page<CourseSnapshotDto>(snapshots, nextAfterId, hasMore);

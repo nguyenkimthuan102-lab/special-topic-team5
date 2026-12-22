@@ -2,58 +2,118 @@ import { useState } from 'react';
 import { Heart, Star, Flame, Crown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import defaultCourseCover from '@/assets/courses';
+import { useTop10Query, type Top10Item } from '@/features/discovery/api/discoveryApi';
 
-interface LeaderboardItem {
-  rank: number;
-  id: string;
-  title: string;
-  authorName: string;
-  metricValue: string;
-  iconType: 'python' | 'ai' | 'math' | 'frontend' | 'database' | 'physics' | 'ml' | 'os' | 'algebra' | 'study';
+function LeaderboardRankBadge({ rank }: { rank: number }) {
+  if (rank === 1) {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-500/20 text-amber-500 border border-amber-500/40">
+        <Crown className="h-3 w-3 fill-amber-400 text-amber-400" />
+      </span>
+    );
+  }
+  if (rank === 2) {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-slate-400/20 text-slate-300 border border-slate-400/40">
+        2
+      </span>
+    );
+  }
+  if (rank === 3) {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-700/20 text-amber-600 border border-amber-700/40">
+        3
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-5 w-5 shrink-0 items-center justify-center font-semibold text-xs text-muted-foreground">
+      {rank}
+    </span>
+  );
 }
 
-const TOP_NOMINATIONS: LeaderboardItem[] = [
-  { rank: 1, id: 'crs-01', title: 'Python Nâng Cao & Tối Ưu Thuật Toán', authorName: 'TS. Đỗ Hoàng Nam', metricValue: '1,250 đề cử', iconType: 'python' },
-  { rank: 2, id: 'crs-02', title: 'Trí Tuệ Nhân Tạo & Kỹ Thuật Prompting', authorName: 'Lê Quang Minh', metricValue: '980 đề cử', iconType: 'ai' },
-  { rank: 3, id: 'crs-03', title: 'Toán Rời Rạc & Thiết Kế Logic Thuật Toán', authorName: 'ThS. Nguyễn Lan Anh', metricValue: '840 đề cử', iconType: 'math' },
-  { rank: 4, id: 'crs-04', title: 'Kiến Trúc Frontend Chuyên Nghiệp', authorName: 'Trần Đức Toàn', metricValue: '710 đề cử', iconType: 'frontend' },
-  { rank: 5, id: 'crs-db-05', title: 'Cơ Sở Dữ Liệu Phân Tán SQL & NoSQL', authorName: 'Vũ Quốc Cường', metricValue: '650 đề cử', iconType: 'database' },
-  { rank: 6, id: 'crs-phy-06', title: 'Vật Lý Đại Cương: Cơ Học & Nhiệt', authorName: 'PGS. TS. Trần Văn Hùng', metricValue: '580 đề cử', iconType: 'physics' },
-  { rank: 7, id: 'crs-ml-07', title: 'Học Máy & Nhận Dạng Mẫu Toàn Diện', authorName: 'Nguyễn Thu Trâm', metricValue: '520 đề cử', iconType: 'ml' },
-  { rank: 8, id: 'crs-os-08', title: 'Hệ Điều Hành Linux & Lập Trình Hệ Thống', authorName: 'Phạm Thức Huy', metricValue: '480 đề cử', iconType: 'os' },
-  { rank: 9, id: 'crs-alg-09', title: 'Đại Số Tuyến Tính Cho Kỹ Sư AI', authorName: 'ThS. Phan Đình Trí', metricValue: '410 đề cử', iconType: 'algebra' },
-  { rank: 10, id: 'crs-stu-10', title: 'Kỹ Năng Đọc Sách & Ghi Chép Thông Minh', authorName: 'Hoàng Yến', metricValue: '370 đề cử', iconType: 'study' },
-];
+function LeaderboardRows({
+  items,
+  isLoading,
+  formatMetric,
+}: {
+  items: Top10Item[];
+  isLoading: boolean;
+  formatMetric: (item: Top10Item) => string;
+}) {
+  if (isLoading) {
+    return (
+      <div className="space-y-2">
+        {Array.from({ length: 5 }).map((_, idx) => (
+          <div key={idx} className="h-9 rounded-xl bg-muted/40 animate-pulse" />
+        ))}
+      </div>
+    );
+  }
 
-const TOP_TRENDING: LeaderboardItem[] = [
-  { rank: 1, id: 'crs-02', title: 'Trí Tuệ Nhân Tạo & Prompt Engineering', authorName: 'Lê Quang Minh', metricValue: '5,420 học viên', iconType: 'ai' },
-  { rank: 2, id: 'crs-04', title: 'Lập Trình Giao Diện Web Hiện Đại', authorName: 'Trần Đức Toàn', metricValue: '5,100 học viên', iconType: 'frontend' },
-  { rank: 3, id: 'crs-01', title: 'Python Nâng Cao & Tối Ưu Thuật Toán', authorName: 'TS. Đỗ Hoàng Nam', metricValue: '4,850 học viên', iconType: 'python' },
-  { rank: 4, id: 'crs-03', title: 'Toán Rời Rạc & Logic Ứng Dụng', authorName: 'ThS. Nguyễn Lan Anh', metricValue: '3,120 học viên', iconType: 'math' },
-  { rank: 5, id: 'crs-ml-07', title: 'Machine Learning Từ Cơ Bản Đến Nâng Cao', authorName: 'Nguyễn Thu Trâm', metricValue: '2,890 học viên', iconType: 'ml' },
-  { rank: 6, id: 'crs-stu-10', title: 'Phương Pháp Tự Học Siêu Đẳng', authorName: 'Hoàng Yến', metricValue: '2,410 học viên', iconType: 'study' },
-  { rank: 7, id: 'crs-db-05', title: 'Cấu Trúc Dữ Liệu Phân Tán', authorName: 'Vũ Quốc Cường', metricValue: '2,150 học viên', iconType: 'database' },
-  { rank: 8, id: 'crs-os-08', title: 'Hệ Thống Linux Căn Bản', authorName: 'Phạm Thức Huy', metricValue: '1,940 học viên', iconType: 'os' },
-  { rank: 9, id: 'crs-alg-09', title: 'Đại Số Tuyến Tính Ứng Dụng', authorName: 'ThS. Phan Đình Trí', metricValue: '1,820 học viên', iconType: 'algebra' },
-  { rank: 10, id: 'crs-stu-11', title: 'Kỹ Năng Đọc Nhanh & Ghi Nhớ', authorName: 'Hoàng Yến', metricValue: '1,540 học viên', iconType: 'study' },
-];
+  if (items.length === 0) {
+    return (
+      <p className="py-8 text-center text-xs text-muted-foreground">
+        Chưa có dữ liệu xếp hạng trong khoảng thời gian này.
+      </p>
+    );
+  }
 
-const TOP_RATINGS: LeaderboardItem[] = [
-  { rank: 1, id: 'crs-02', title: 'Trí Tuệ Nhân Tạo & Prompt Engineering', authorName: 'Lê Quang Minh', metricValue: '⭐ 5.0 (350)', iconType: 'ai' },
-  { rank: 2, id: 'crs-01', title: 'Python Nâng Cao & Tối Ưu Thuật Toán', authorName: 'TS. Đỗ Hoàng Nam', metricValue: '⭐ 4.9 (440)', iconType: 'python' },
-  { rank: 3, id: 'crs-03', title: 'Toán Rời Rạc & Thiết Kế Logic', authorName: 'ThS. Nguyễn Lan Anh', metricValue: '⭐ 4.9 (320)', iconType: 'math' },
-  { rank: 4, id: 'crs-04', title: 'Lập Trình Giao Diện Web Hiện Đại', authorName: 'Trần Đức Toàn', metricValue: '⭐ 4.8 (185)', iconType: 'frontend' },
-  { rank: 5, id: 'crs-phy-06', title: 'Vật Lý Đại Cương: Cơ Học', authorName: 'PGS. TS. Trần Văn Hùng', metricValue: '⭐ 4.8 (210)', iconType: 'physics' },
-  { rank: 6, id: 'crs-db-05', title: 'Cơ Sở Dữ Liệu Phân Tán', authorName: 'Vũ Quốc Cường', metricValue: '⭐ 4.7 (140)', iconType: 'database' },
-  { rank: 7, id: 'crs-ml-07', title: 'Học Máy: Từ Cơ Bản Đến Ứng Dụng', authorName: 'Nguyễn Thu Trâm', metricValue: '⭐ 4.7 (120)', iconType: 'ml' },
-  { rank: 8, id: 'crs-os-08', title: 'Hệ Thống Linux Căn Bản', authorName: 'Phạm Thức Huy', metricValue: '⭐ 4.6 (155)', iconType: 'os' },
-  { rank: 9, id: 'crs-alg-09', title: 'Đại Số Tuyến Tính Cơ Bản', authorName: 'ThS. Phan Đình Trí', metricValue: '⭐ 4.6 (130)', iconType: 'algebra' },
-  { rank: 10, id: 'crs-stu-11', title: 'Kỹ Năng Đọc Nhanh & Ghi Nhớ', authorName: 'Hoàng Yến', metricValue: '⭐ 4.5 (110)', iconType: 'study' },
-];
+  return (
+    <div className="space-y-1">
+      {items.map((item, idx) => {
+        const course = item.course;
+        if (!course?.id) return null;
+        const rank = item.rank ?? idx + 1;
+        return (
+          <div
+            key={course.id}
+            className="flex items-center justify-between gap-2.5 py-1.5 px-2 rounded-xl hover:bg-muted/40 transition-colors group"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <LeaderboardRankBadge rank={rank} />
 
+              <div className="h-7 w-7 shrink-0 rounded-md overflow-hidden border border-border/60 bg-muted">
+                <img
+                  src={course.coverUrl || defaultCourseCover}
+                  alt={course.name || ''}
+                  onError={(e) => {
+                    e.currentTarget.src = defaultCourseCover;
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+
+              <div className="truncate min-w-0">
+                <Link
+                  to={`/courses/${course.id}`}
+                  className="font-bold text-xs text-foreground group-hover:text-brand-orange transition-colors truncate block"
+                >
+                  {course.name}
+                </Link>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {course.owner?.displayName || 'Tác giả'}
+                </p>
+              </div>
+            </div>
+
+            <span className="text-xs font-bold text-brand-orange shrink-0">
+              {formatMetric(item)}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function LeaderboardSection() {
-  const [windowPeriod, setWindowPeriod] = useState<'WEEK' | 'MONTH' | 'ALL_TIME'>('WEEK');
+  const [windowPeriod, setWindowPeriod] = useState<'WEEK' | 'MONTH' | 'ALL_TIME'>('ALL_TIME');
+
+  const nominationsQuery = useTop10Query('NOMINATIONS', windowPeriod);
+  const learnersQuery = useTop10Query('LEARNERS', windowPeriod);
+  const reviewsQuery = useTop10Query('REVIEWS', windowPeriod);
 
   return (
     <section className="space-y-4">
@@ -65,7 +125,7 @@ export function LeaderboardSection() {
             BẢNG XẾP HẠNG <span className="sr-only">Bảng xếp hạng Top 10</span>
           </h2>
           <span className="text-xs text-muted-foreground hidden sm:inline ml-2 font-normal">
-            Theo lượt đề cử, lượt xem và đánh giá
+            Theo lượt đề cử, lượt học và đánh giá
           </span>
         </div>
 
@@ -123,56 +183,11 @@ export function LeaderboardSection() {
             </span>
           </div>
 
-          <div className="space-y-1">
-            {TOP_NOMINATIONS.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2.5 py-1.5 px-2 rounded-xl hover:bg-muted/40 transition-colors group"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {item.rank === 1 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-500/20 text-amber-500 border border-amber-500/40">
-                      <Crown className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    </span>
-                  ) : item.rank === 2 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-slate-400/20 text-slate-300 border border-slate-400/40">
-                      2
-                    </span>
-                  ) : item.rank === 3 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-700/20 text-amber-600 border border-amber-700/40">
-                      3
-                    </span>
-                  ) : (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center font-semibold text-xs text-muted-foreground">
-                      {item.rank}
-                    </span>
-                  )}
-
-                  <div className="h-7 w-7 shrink-0 rounded-md overflow-hidden border border-border/60 bg-muted">
-                    <img
-                      src={defaultCourseCover}
-                      alt={item.title}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-
-                  <div className="truncate min-w-0">
-                    <Link
-                      to={`/courses/${item.id}`}
-                      className="font-bold text-xs text-foreground group-hover:text-brand-orange transition-colors truncate block"
-                    >
-                      {item.title}
-                    </Link>
-                    <p className="text-[11px] text-muted-foreground truncate">{item.authorName}</p>
-                  </div>
-                </div>
-
-                <span className="text-xs font-bold text-brand-orange shrink-0">
-                  {item.metricValue}
-                </span>
-              </div>
-            ))}
-          </div>
+          <LeaderboardRows
+            items={nominationsQuery.data ?? []}
+            isLoading={nominationsQuery.isLoading}
+            formatMetric={(item) => `${(item.count ?? 0).toLocaleString('vi-VN')} đề cử`}
+          />
         </div>
 
         {/* Column 2: Top Thịnh hành */}
@@ -187,56 +202,11 @@ export function LeaderboardSection() {
             </span>
           </div>
 
-          <div className="space-y-1">
-            {TOP_TRENDING.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2.5 py-1.5 px-2 rounded-xl hover:bg-muted/40 transition-colors group"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {item.rank === 1 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-500/20 text-amber-500 border border-amber-500/40">
-                      <Crown className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    </span>
-                  ) : item.rank === 2 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-slate-400/20 text-slate-300 border border-slate-400/40">
-                      2
-                    </span>
-                  ) : item.rank === 3 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-700/20 text-amber-600 border border-amber-700/40">
-                      3
-                    </span>
-                  ) : (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center font-semibold text-xs text-muted-foreground">
-                      {item.rank}
-                    </span>
-                  )}
-
-                  <div className="h-7 w-7 shrink-0 rounded-md overflow-hidden border border-border/60 bg-muted">
-                    <img
-                      src={defaultCourseCover}
-                      alt={item.title}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-
-                  <div className="truncate min-w-0">
-                    <Link
-                      to={`/courses/${item.id}`}
-                      className="font-bold text-xs text-foreground group-hover:text-brand-orange transition-colors truncate block"
-                    >
-                      {item.title}
-                    </Link>
-                    <p className="text-[11px] text-muted-foreground truncate">{item.authorName}</p>
-                  </div>
-                </div>
-
-                <span className="text-xs font-bold text-brand-orange shrink-0">
-                  {item.metricValue}
-                </span>
-              </div>
-            ))}
-          </div>
+          <LeaderboardRows
+            items={learnersQuery.data ?? []}
+            isLoading={learnersQuery.isLoading}
+            formatMetric={(item) => `${(item.count ?? 0).toLocaleString('vi-VN')} học viên`}
+          />
         </div>
 
         {/* Column 3: Top Đánh giá */}
@@ -247,60 +217,19 @@ export function LeaderboardSection() {
               <span>TOP ĐÁNH GIÁ</span>
             </div>
             <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-              ĐIỂM ĐÁNH GIÁ
+              ĐÁNH GIÁ
             </span>
           </div>
 
-          <div className="space-y-1">
-            {TOP_RATINGS.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2.5 py-1.5 px-2 rounded-xl hover:bg-muted/40 transition-colors group"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {item.rank === 1 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-500/20 text-amber-500 border border-amber-500/40">
-                      <Crown className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    </span>
-                  ) : item.rank === 2 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-slate-400/20 text-slate-300 border border-slate-400/40">
-                      2
-                    </span>
-                  ) : item.rank === 3 ? (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-bold text-xs bg-amber-700/20 text-amber-600 border border-amber-700/40">
-                      3
-                    </span>
-                  ) : (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center font-semibold text-xs text-muted-foreground">
-                      {item.rank}
-                    </span>
-                  )}
-
-                  <div className="h-7 w-7 shrink-0 rounded-md overflow-hidden border border-border/60 bg-muted">
-                    <img
-                      src={defaultCourseCover}
-                      alt={item.title}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-
-                  <div className="truncate min-w-0">
-                    <Link
-                      to={`/courses/${item.id}`}
-                      className="font-bold text-xs text-foreground group-hover:text-brand-orange transition-colors truncate block"
-                    >
-                      {item.title}
-                    </Link>
-                    <p className="text-[11px] text-muted-foreground truncate">{item.authorName}</p>
-                  </div>
-                </div>
-
-                <span className="text-xs font-bold text-brand-orange shrink-0">
-                  {item.metricValue}
-                </span>
-              </div>
-            ))}
-          </div>
+          <LeaderboardRows
+            items={reviewsQuery.data ?? []}
+            isLoading={reviewsQuery.isLoading}
+            formatMetric={(item) => {
+              const avg = item.course?.ratingAvg;
+              const cnt = item.count ?? item.course?.ratingCount ?? 0;
+              return avg ? `⭐ ${avg.toFixed(1)} (${cnt})` : `${cnt} đánh giá`;
+            }}
+          />
         </div>
       </div>
     </section>

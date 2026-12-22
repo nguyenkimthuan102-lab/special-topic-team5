@@ -54,22 +54,24 @@ export function OutcomesManagementPage() {
 
   const courseTitle = course?.name || 'Khóa học';
 
-  // Merge API CLOs with default demonstration items if list is empty or minimal
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
   const displayClos: MockCloItem[] =
     apiClos.length > 0
       ? apiClos.map((c: CloDto, index: number) => {
-          const fallback = DEFAULT_CLOS[index % DEFAULT_CLOS.length] ?? DEFAULT_CLOS[0]!;
+          const fallback = isMock ? (DEFAULT_CLOS[index % DEFAULT_CLOS.length] ?? DEFAULT_CLOS[0]!) : undefined;
           const extra = extraCloData[c.id] || {};
           return {
             id: c.id,
-            code: c.code || fallback.code,
-            description: c.description || fallback.description,
-            bloomLevelCode: c.bloomLevelCode || fallback.bloomLevelCode,
-            weight: extra.weight ?? fallback.weight,
-            assessmentMethod: extra.assessmentMethod ?? fallback.assessmentMethod,
+            code: c.code || fallback?.code || `CLO${index + 1}`,
+            description: c.description || fallback?.description || '',
+            bloomLevelCode: c.bloomLevelCode || fallback?.bloomLevelCode || '',
+            weight: extra.weight ?? fallback?.weight ?? 0,
+            assessmentMethod: extra.assessmentMethod ?? fallback?.assessmentMethod ?? '',
           };
         })
-      : DEFAULT_CLOS;
+      : isMock
+        ? DEFAULT_CLOS
+        : [];
 
   const handleOpenCreate = () => {
     setEditingClo(null);

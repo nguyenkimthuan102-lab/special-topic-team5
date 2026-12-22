@@ -25,41 +25,37 @@ export function HomeShellPage() {
 
   const isAuthenticated = status === 'authenticated' && Boolean(user);
 
-  const { data: homeData } = useHomeDiscoveryQuery();
+  const { data: homeData, isLoading: isHomeLoading, refetch: refetchHome } = useHomeDiscoveryQuery();
 
   const recentlyUpdatedCourses = useMemo(() => {
-    if (!isMockEnabled) {
-      if (!homeData?.recentlyUpdated) return [];
-      return homeData.recentlyUpdated.map((c) => ({
+    if (!homeData?.recentlyUpdated) return [];
+    return homeData.recentlyUpdated.map((c) => {
+      const extraTags = c.tags?.slice(2).join(' • ');
+      const ratingText = c.ratingAvg ? `⭐ ${c.ratingAvg.toFixed(1)}` : '';
+      return {
         id: c.id || '',
         title: c.name || '',
+        coverUrl: c.coverUrl || null,
         authorName: c.owner?.displayName || 'Tác giả',
-        categoryTag: c.tags?.[0] || 'Chung',
-        topicTag: c.tags?.[1] || c.tags?.[0] || 'Lý thuyết',
+        categoryTag: c.tags?.[0],
+        topicTag: c.tags?.[1],
         statusBadge: (c.status === 'COMPLETED' ? 'COMPLETED' : 'UPDATING') as 'COMPLETED' | 'UPDATING',
         accessMode: (c.accessMode === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC') as 'PUBLIC' | 'PRIVATE',
         learnerCountText: `${(c.learnerCount || 0).toLocaleString('vi-VN')} học viên`,
-        lessonInfoText: c.tags?.[2] || 'Khóa học chọn lọc',
-        iconType: 'python' as const,
-      }));
-    }
-    return undefined;
-  }, [homeData, isMockEnabled]);
+        lessonInfoText: extraTags || ratingText || `${c.nominationCount ?? 0} đề cử`,
+      };
+    });
+  }, [homeData]);
 
   const inProgressCourses = useMemo(() => {
-    if (!isMockEnabled) {
-      if (!homeData?.inProgress) return [];
-      return homeData.inProgress.map((c) => ({
-        id: c.id || '',
-        title: c.name || '',
-        coverUrl: c.coverUrl || undefined,
-        progressPercent: Math.round(c.progressPercent ?? 0),
-        currentLessonTitle: 'Bài học tiếp theo',
-        totalChapters: 10,
-      }));
-    }
-    return undefined;
-  }, [homeData, isMockEnabled]);
+    if (!homeData?.inProgress) return [];
+    return homeData.inProgress.map((c) => ({
+      id: c.id || '',
+      title: c.name || '',
+      coverUrl: c.coverUrl || undefined,
+      progressPercent: Math.round(c.progressPercent ?? 0),
+    }));
+  }, [homeData]);
 
   const handleSelectPersona = async (persona: (typeof MOCK_PERSONAS)[number]['id']) => {
     if (isMockEnabled) {
@@ -85,7 +81,7 @@ export function HomeShellPage() {
       )}
 
       {/* 2. KHU VỰC "MỚI CẬP NHẬT" (5 DÒNG KHÓA HỌC NGANG) */}
-      <RecentlyUpdatedSection courses={recentlyUpdatedCourses} />
+      <RecentlyUpdatedSection courses={recentlyUpdatedCourses} isLoading={isHomeLoading} />
 
       {/* 3. KHU VỰC "BẢNG XẾP HẠNG" (3 CỘT TOP 10: ĐỀ CỬ, ĐÁNH GIÁ, HỌC VIÊN) */}
       <LeaderboardSection />
@@ -94,7 +90,13 @@ export function HomeShellPage() {
       <NewLaunchAndCompletedSection />
 
       {/* 5. KHU VỰC "KHÁM PHÁ NGẪU NHIÊN" (LƯỚI 2 HÀNG X 5 THẺ DỌC = 10 THẺ) */}
-      <RandomExploreSection />
+      <RandomExploreSection
+        courses={homeData?.recommended ?? []}
+        isLoading={isHomeLoading}
+        onRefresh={() => {
+          void refetchHome();
+        }}
+      />
 
       {/* 6. KHU VỰC "ĐÁNH GIÁ MỚI NHẤT" (LƯỚI 3 HÀNG X 2 CỘT = 6 THẺ REVIEW) */}
       <LatestReviewsSection />

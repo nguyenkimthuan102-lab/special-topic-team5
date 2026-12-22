@@ -32,6 +32,32 @@ export interface Top10Item {
   course?: CourseCard;
 }
 
+export interface LatestReviewItem {
+  reviewId: string;
+  courseId: string;
+  courseName: string;
+  courseCoverUrl?: string | null;
+  reviewerUserId: string;
+  reviewerDisplayName: string;
+  reviewerAvatarUrl?: string | null;
+  rating: number;
+  commentText?: string | null;
+  createdAt: string;
+}
+
+export interface RecentNominationItem {
+  courseId: string;
+  courseName: string;
+  courseCoverUrl?: string | null;
+  ownerUserId: string;
+  ownerDisplayName: string;
+  nominationCount: number;
+  learnerCount: number;
+  ratingAvg?: number | null;
+  hasNominatedByViewer: boolean;
+  latestNominatedAt: string;
+}
+
 export interface SearchCoursesParams {
   q?: string;
   tag?: string;
@@ -46,6 +72,7 @@ export interface SearchCoursesParams {
     | 'MOST_COMMENTED';
   page?: number;
   pageSize?: number;
+  ownerId?: string;
 }
 
 /**
@@ -69,12 +96,12 @@ export function useHomeDiscoveryQuery() {
 /**
  * Search and filter courses with URL sync (FR-DSC-04..09).
  */
-export function useSearchCoursesQuery(params: SearchCoursesParams) {
+export function useSearchCoursesQuery(params: SearchCoursesParams, enabled = true) {
   return useQuery({
     queryKey: queryKeys.discovery.courses(params as Record<string, unknown>),
     queryFn: async (): Promise<SearchCoursesResponse> => {
       return unwrapApi(
-        apiClient.GET('/discovery/courses', {
+        (apiClient as any).GET('/discovery/courses', {
           params: {
             query: {
               q: params.q || undefined,
@@ -84,11 +111,13 @@ export function useSearchCoursesQuery(params: SearchCoursesParams) {
               sort: params.sort || undefined,
               page: params.page,
               pageSize: params.pageSize,
+              ownerId: params.ownerId || undefined,
             },
           },
         })
       );
     },
+    enabled,
   });
 }
 
@@ -126,6 +155,52 @@ export function useTop10Query(
         })
       );
     },
+    staleTime: 60000,
+  });
+}
+
+export function useLatestReviewsQuery(limit = 6) {
+  return useQuery({
+    queryKey: ['discovery', 'latest-reviews', limit] as const,
+    queryFn: async (): Promise<LatestReviewItem[]> => {
+      return unwrapApi(
+        (apiClient as any).GET('/discovery/latest-reviews', {
+          params: { query: { limit } },
+        })
+      );
+    },
+    staleTime: 60000,
+  });
+}
+
+export function useRecentNominationsQuery(limit = 6) {
+  return useQuery({
+    queryKey: ['discovery', 'recent-nominations', limit] as const,
+    queryFn: async (): Promise<RecentNominationItem[]> => {
+      return unwrapApi(
+        (apiClient as any).GET('/discovery/recent-nominations', {
+          params: { query: { limit } },
+        })
+      );
+    },
+    staleTime: 60000,
+  });
+}
+
+export function useRelatedCoursesQuery(courseId: string, limit = 4) {
+  return useQuery({
+    queryKey: ['discovery', 'related', courseId, limit] as const,
+    queryFn: async (): Promise<CourseCard[]> => {
+      return unwrapApi(
+        (apiClient as any).GET('/discovery/courses/{courseId}/related', {
+          params: {
+            path: { courseId },
+            query: { limit },
+          },
+        })
+      );
+    },
+    enabled: Boolean(courseId),
     staleTime: 60000,
   });
 }

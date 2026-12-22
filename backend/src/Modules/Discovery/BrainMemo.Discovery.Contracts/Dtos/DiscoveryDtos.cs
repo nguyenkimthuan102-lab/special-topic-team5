@@ -62,4 +62,29 @@ public sealed record SearchCoursesFilter(
     string? Status = null,
     string? Sort = null,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    Guid? OwnerId = null);
+
+public sealed record LatestReviewItemDto(
+    Guid ReviewId,
+    Guid CourseId,
+    string CourseName,
+    string? CourseCoverUrl,
+    Guid ReviewerUserId,
+    string ReviewerDisplayName,
+    string? ReviewerAvatarUrl,
+    int Rating,
+    string? CommentText,
+    DateTimeOffset CreatedAt);
+
+public sealed record RecentNominationItemDto(
+    Guid CourseId,
+    string CourseName,
+    string? CourseCoverUrl,
+    Guid OwnerUserId,
+    string OwnerDisplayName,
+    int NominationCount,
+    int LearnerCount,
+    decimal? RatingAvg,
+    bool HasNominatedByViewer,
+    DateTimeOffset LatestNominatedAt);

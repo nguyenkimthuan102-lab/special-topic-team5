@@ -190,43 +190,43 @@ public sealed class CoursesController(ISender sender) : ControllerBase
                 activeLearnersChangeWeekly = 0,
                 completedLearners = stats?.CompletedLearners ?? 0,
                 completionRatePercent = stats?.CompletionRate ?? 0,
-                completionTargetPercent = 80,
+                completionTargetPercent = 0,
                 totalChapters = stats?.ChapterCount ?? 0,
                 publishedChapters = stats?.ChapterCount ?? 0,
                 draftChapters = 0,
                 totalComments = stats?.CommentCount ?? 0,
                 newCommentsCount = 0,
-                avgResponseTimeHours = 2.5,
+                avgResponseTimeHours = 0,
                 totalRatings = courseResult.Value.RatingCount,
-                averageRating = courseResult.Value.RatingAvg ?? 5.0,
-                fiveStarPercentage = 95,
+                averageRating = courseResult.Value.RatingAvg ?? 0,
+                fiveStarPercentage = 0,
                 totalRecommendations = stats?.NominationCount ?? 0,
-                systemRank = 1
+                systemRank = 0
             },
             ranking = new
             {
                 timeRange = string.IsNullOrWhiteSpace(timeRange) ? "ALL_TIME" : timeRange,
                 byStudents = new
                 {
-                    rank = 1,
-                    totalCourses = 10,
-                    percentileTop = 10,
+                    rank = 0,
+                    totalCourses = 0,
+                    percentileTop = 0,
                     classSize = stats?.ActiveLearners ?? 0
                 },
                 byRecommendations = new
                 {
-                    rank = 1,
-                    totalCourses = 10,
-                    isTop3 = true,
+                    rank = 0,
+                    totalCourses = 0,
+                    isTop3 = false,
                     totalRecommendations = stats?.NominationCount ?? 0
                 },
                 byRatings = new
                 {
-                    rank = 1,
-                    totalCourses = 10,
-                    percentileTop = 5,
+                    rank = 0,
+                    totalCourses = 0,
+                    percentileTop = 0,
                     ratingsCount = courseResult.Value.RatingCount,
-                    averageRating = courseResult.Value.RatingAvg ?? 5.0
+                    averageRating = courseResult.Value.RatingAvg ?? 0
                 }
             },
             pendingSubmissions = Array.Empty<object>(),

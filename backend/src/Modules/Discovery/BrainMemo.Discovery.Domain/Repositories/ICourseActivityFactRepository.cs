@@ -12,4 +12,8 @@ public interface ICourseActivityFactRepository
         DateTimeOffset? since,
         int limit = 10,
         CancellationToken ct = default);
+    Task<IReadOnlyList<(Guid CourseId, DateTimeOffset LatestOccurredAt)>> GetRecentlyNominatedCourseIdsAsync(
+        int limit = 10,
+        CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<(Guid CourseId, DateTimeOffset LatestOccurredAt)>>(Array.Empty<(Guid, DateTimeOffset)>());
 }

@@ -7,6 +7,7 @@ using BrainMemo.BuildingBlocks.Abstractions.Events;
 using BrainMemo.BuildingBlocks.Abstractions.Outbox;
 using BrainMemo.Course.Contracts;
 using BrainMemo.Identity.Contracts;
+using BrainMemo.Profile.Contracts;
 using BrainMemo.SharedKernel.Results;
 
 namespace BrainMemo.Assessment.Application.Reviews.Commands.UpsertCourseReview;
@@ -22,7 +23,8 @@ public sealed class UpsertCourseReviewCommandHandler(
     ICourseContract courseContract,
     IIdentityContract identityContract,
     IOutboxWriter? outboxWriter = null,
-    IEventBus? eventBus = null) : ICommandHandler<UpsertCourseReviewCommand, ReviewDto>
+    IEventBus? eventBus = null,
+    IProfileContract? profileContract = null) : ICommandHandler<UpsertCourseReviewCommand, ReviewDto>
 {
     public async Task<Result<ReviewDto>> Handle(UpsertCourseReviewCommand request, CancellationToken cancellationToken)
     {
@@ -122,7 +124,14 @@ public sealed class UpsertCourseReviewCommandHandler(
 
         var userSummaryRes = await identityContract.GetUserSummary(new[] { request.UserId }, cancellationToken);
         var userSummary = userSummaryRes.IsSuccess ? userSummaryRes.Value.FirstOrDefault() : null;
-        var userRef = new UserRefDto(request.UserId, userSummary?.Email ?? "Học viên", null, userSummary?.Email);
+        var profileRes = profileContract != null
+            ? await profileContract.GetDisplayInfo(new[] { request.UserId }, cancellationToken)
+            : null;
+        var profileInfo = profileRes?.IsSuccess == true ? profileRes.Value.FirstOrDefault() : null;
+        string displayName = !string.IsNullOrWhiteSpace(profileInfo?.DisplayName)
+            ? profileInfo.DisplayName
+            : (!string.IsNullOrWhiteSpace(userSummary?.Email) ? userSummary.Email.Split('@')[0] : "Học viên");
+        var userRef = new UserRefDto(request.UserId, displayName, profileInfo?.AvatarUrl, userSummary?.Email);
 
         return Result.Success(new ReviewDto(
             review.Id,

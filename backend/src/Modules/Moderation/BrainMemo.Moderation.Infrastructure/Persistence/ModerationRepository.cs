@@ -232,6 +232,22 @@ public sealed class ModerationRepository(ModerationDbContext dbContext) : IModer
             .CountAsync(r => r.Status == ReportStatus.Pending && r.Source == ReportSource.User, ct)
             .ConfigureAwait(false);
 
+        int pendingAiFlags = await dbContext.Reports
+            .CountAsync(r => r.Status == ReportStatus.Pending && r.Source == ReportSource.Ai, ct)
+            .ConfigureAwait(false);
+
+        int activeSanctionsCount = await dbContext.Sanctions
+            .CountAsync(s => s.LiftedAt == null, ct)
+            .ConfigureAwait(false);
+
+        int lockedUsersCount = await dbContext.Sanctions
+            .CountAsync(s => s.LiftedAt == null && (s.SanctionType == SanctionType.AccountLockTemporary || s.SanctionType == SanctionType.AccountLockPermanent), ct)
+            .ConfigureAwait(false);
+
+        int hiddenCoursesCount = await dbContext.Sanctions
+            .CountAsync(s => s.LiftedAt == null && s.SanctionType == SanctionType.CourseHide, ct)
+            .ConfigureAwait(false);
+
         var activeLockSanctions = await dbContext.Sanctions
             .AsNoTracking()
             .Where(s => s.LiftedAt == null && (s.SanctionType == SanctionType.AccountLockTemporary || s.SanctionType == SanctionType.AccountLockPermanent))
@@ -268,11 +284,38 @@ public sealed class ModerationRepository(ModerationDbContext dbContext) : IModer
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
+        var recentAuditLogs = await dbContext.AuditLogs
+            .AsNoTracking()
+            .OrderByDescending(l => l.OccurredAt)
+            .Take(10)
+            .Select(l => new AuditLogDto(
+                l.Id,
+                l.OccurredAt,
+                l.ActorType.ToString().ToUpperInvariant(),
+                l.ActorUserId,
+                l.Action.ToString().ToUpperInvariant(),
+                l.ObjectType.ToString().ToUpperInvariant(),
+                l.ObjectId,
+                l.ObjectLabel,
+                l.Reason,
+                l.Details,
+                l.ReportId,
+                l.SanctionId))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
         return new ModerationDashboardDto(
             pendingReports,
             0,
             activeLockSanctions.Cast<object>().ToList(),
-            activeHideSanctions.Cast<object>().ToList());
+            activeHideSanctions.Cast<object>().ToList(),
+            PendingReportsCount: pendingReports,
+            PendingAiFlagsCount: pendingAiFlags,
+            PendingCourseReviewsCount: 0,
+            ActiveSanctionsCount: activeSanctionsCount,
+            LockedUsersCount: lockedUsersCount,
+            HiddenCoursesCount: hiddenCoursesCount,
+            RecentAuditLogs: recentAuditLogs);
     }
 
     public async Task SaveChangesAsync(CancellationToken ct = default)

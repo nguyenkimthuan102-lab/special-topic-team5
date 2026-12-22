@@ -92,13 +92,33 @@ export interface AuditLogDto {
 }
 
 export interface ModerationDashboardDto {
-  pendingReportsCount: number;
+  pendingReportsCount?: number;
+  pendingReports?: number;
   pendingAiFlagsCount?: number;
-  pendingCourseReviewsCount: number;
-  activeSanctionsCount: number;
-  lockedUsersCount: number;
-  hiddenCoursesCount: number;
-  recentAuditLogs: AuditLogDto[];
+  pendingCourseReviewsCount?: number;
+  pendingCourseReviews?: number;
+  activeSanctionsCount?: number;
+  lockedUsersCount?: number;
+  lockedUsers?: Array<{
+    id?: string;
+    targetId?: string;
+    subjectUserId?: string;
+    type?: string;
+    reason?: string;
+    appliedAt?: string;
+    expiresAt?: string | null;
+  }>;
+  hiddenCoursesCount?: number;
+  hiddenCourses?: Array<{
+    id?: string;
+    targetId?: string;
+    subjectUserId?: string;
+    type?: string;
+    reason?: string;
+    appliedAt?: string;
+    expiresAt?: string | null;
+  }>;
+  recentAuditLogs?: AuditLogDto[];
 }
 
 export interface CourseReviewQueueItemDto {

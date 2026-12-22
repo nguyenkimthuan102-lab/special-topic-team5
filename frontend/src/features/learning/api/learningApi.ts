@@ -236,12 +236,13 @@ export function useRemoveBookmarkMutation(courseId: string) {
 /**
  * List personal bookmarks (FR-LRN-07).
  */
-export function useMyBookmarksQuery() {
+export function useMyBookmarksQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.learning.myBookmarks(),
     queryFn: async (): Promise<BookmarkItem[]> => {
       const res = await unwrapApi(apiClient.GET('/me/bookmarks'));
       return res as unknown as BookmarkItem[];
     },
+    enabled,
   });
 }

@@ -53,10 +53,12 @@ public sealed class CourseUpsertedEventHandler : IIntegrationEventHandler<Course
         }
 
         Guid ownerId = @event.OwnerUserId ?? existing?.OwnerUserId ?? Guid.Empty;
-        string displayName = existing?.OwnerDisplayName ?? string.Empty;
+        bool ownerChanged = existing is not null && existing.OwnerUserId != ownerId;
+        string displayName = ownerChanged ? string.Empty : (existing?.OwnerDisplayName ?? string.Empty);
 
-        // Cập nhật tên chủ khóa nếu chưa có hoặc owner thay đổi
-        if (string.IsNullOrWhiteSpace(displayName) && ownerId != Guid.Empty && _profileContract is not null)
+        // Cập nhật tên chủ khóa nếu chưa có, là fallback mặc định, hoặc owner thay đổi
+        if ((string.IsNullOrWhiteSpace(displayName) || string.Equals(displayName, "Tác giả", StringComparison.Ordinal))
+            && ownerId != Guid.Empty && _profileContract is not null)
         {
             try
             {
@@ -94,6 +96,7 @@ public sealed class CourseUpsertedEventHandler : IIntegrationEventHandler<Course
         entry.AccessMode = @event.AccessMode ?? existing?.AccessMode ?? "PUBLIC";
         entry.CourseStatus = @event.Status ?? existing?.CourseStatus ?? "UPDATING";
         entry.TagList = @event.Tags ?? existing?.TagList;
+        entry.CoverStorageKey = @event.CoverStorageKey ?? existing?.CoverStorageKey;
         entry.SourceRevision = @event.Revision;
         entry.LastUpdatedAt = @event.OccurredAt;
         entry.SyncedAt = DateTimeOffset.UtcNow;

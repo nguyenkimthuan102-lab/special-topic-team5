@@ -86,6 +86,54 @@ public sealed class CourseEntryRepository : ICourseEntryRepository
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<CourseEntry>> GetRelatedCoursesAsync(
+        Guid courseId,
+        IReadOnlyList<string> tags,
+        int limit,
+        CancellationToken ct = default)
+    {
+        var others = await _dbContext.CourseEntries
+            .AsNoTracking()
+            .Where(e => e.CourseId != courseId)
+            .ToListAsync(ct);
+
+        if (others.Count == 0)
+        {
+            return Array.Empty<CourseEntry>();
+        }
+
+        var tagSet = new HashSet<string>(
+            tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        return others
+            .Select(e => new
+            {
+                Entry = e,
+                OverlapCount = e.TagList is null || tagSet.Count == 0
+                    ? 0
+                    : e.TagList.Count(t => tagSet.Contains(t.Trim())),
+            })
+            .OrderByDescending(x => x.OverlapCount)
+            .ThenByDescending(x => x.Entry.NominationCount)
+            .ThenByDescending(x => x.Entry.LearnerCount)
+            .ThenByDescending(x => x.Entry.LastUpdatedAt)
+            .Take(Math.Clamp(limit, 1, 20))
+            .Select(x => x.Entry)
+            .ToList();
+    }
+
+    public Task<(IReadOnlyList<CourseEntry> Items, int TotalCount)> SearchAsync(
+        string? q,
+        string? tag,
+        string? accessMode,
+        string? status,
+        string? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct = default) =>
+        SearchAsync(q, tag, accessMode, status, sort, page, pageSize, null, ct);
+
     public async Task<(IReadOnlyList<CourseEntry> Items, int TotalCount)> SearchAsync(
         string? q,
         string? tag,
@@ -94,9 +142,15 @@ public sealed class CourseEntryRepository : ICourseEntryRepository
         string? sort,
         int page,
         int pageSize,
+        Guid? ownerId,
         CancellationToken ct = default)
     {
         IQueryable<CourseEntry> query = _dbContext.CourseEntries.AsNoTracking();
+
+        if (ownerId.HasValue && ownerId.Value != Guid.Empty)
+        {
+            query = query.Where(e => e.OwnerUserId == ownerId.Value);
+        }
 
         if (!string.IsNullOrWhiteSpace(q))
         {

@@ -25,16 +25,6 @@ interface LearningSyllabusSidebarProps {
   unlockedChapterIds?: Set<string>;
 }
 
-const DEFAULT_DEMO_CHAPTERS: ChapterSummary[] = [
-  { id: 'ch-1', position: 1, title: 'Giới thiệu Python', status: 'PUBLISHED' },
-  { id: 'ch-2', position: 2, title: 'Biến & Kiểu dữ liệu', status: 'PUBLISHED' },
-  { id: 'ch-3', position: 3, title: 'Cấu trúc điều khiển', status: 'PUBLISHED' },
-  { id: 'ch-4', position: 4, title: 'Vòng lặp For & While', status: 'PUBLISHED' },
-  { id: 'ch-5', position: 5, title: 'Hàm trong Python', status: 'PUBLISHED', accessMode: 'PROTECTED' },
-  { id: 'ch-6', position: 6, title: 'Cấu trúc dữ liệu List & Tuple', status: 'PUBLISHED', accessMode: 'PROTECTED' },
-  { id: 'ch-7', position: 7, title: 'Thư viện & Module', status: 'PUBLISHED', accessMode: 'PROTECTED' },
-];
-
 export function LearningSyllabusSidebar({
   courseId,
   courseName,
@@ -45,8 +35,8 @@ export function LearningSyllabusSidebar({
 }: LearningSyllabusSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const effectiveChapters = chapters.length > 0 ? chapters : DEFAULT_DEMO_CHAPTERS;
-  const percent = progress?.percent ?? (chapters.length === 0 ? 45 : 0);
+  const effectiveChapters = chapters;
+  const percent = progress?.percent ?? 0;
   const completedChapterIds = progress?.completedChapterIds ?? [];
 
   return (
@@ -112,10 +102,17 @@ export function LearningSyllabusSidebar({
 
       {/* Chapters Syllabus List */}
       <nav className="flex-1 overflow-y-auto p-2 space-y-1.5" aria-label="Danh sách chương">
-        {effectiveChapters.map((ch, idx) => {
+        {effectiveChapters.length === 0 ? (
+          !isCollapsed && (
+            <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+              Khóa học chưa có chương nào.
+            </div>
+          )
+        ) : (
+          effectiveChapters.map((ch, idx) => {
           const chId = ch.id || '';
-          const isActive = chId === activeChapterId || (effectiveChapters === DEFAULT_DEMO_CHAPTERS && idx === 3);
-          const isCompleted = completedChapterIds.includes(chId) || (effectiveChapters === DEFAULT_DEMO_CHAPTERS && idx < 4);
+          const isActive = chId === activeChapterId;
+          const isCompleted = completedChapterIds.includes(chId);
           const isProtected = ch.accessMode === 'PROTECTED';
           const isUnlocked = unlockedChapterIds.has(chId);
 
@@ -211,7 +208,8 @@ export function LearningSyllabusSidebar({
               </div>
             </Link>
           );
-        })}
+        })
+        )}
       </nav>
     </aside>
   );

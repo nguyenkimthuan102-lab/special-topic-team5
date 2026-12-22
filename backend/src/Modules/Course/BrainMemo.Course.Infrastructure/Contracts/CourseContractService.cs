@@ -367,4 +367,17 @@ public sealed class CourseContractService(
         int count = courseRepository.CountPendingReviewsAsync().GetAwaiter().GetResult();
         return Result.Success(count);
     }
+
+    public Result<HashSet<Guid>> GetNominatedCourseIds(Guid userId, IReadOnlyList<Guid> courseIds)
+    {
+        HashSet<Guid> nominated = [];
+        foreach (Guid cid in courseIds.Distinct())
+        {
+            if (courseRepository.HasNominatedAsync(cid, userId).GetAwaiter().GetResult())
+            {
+                nominated.Add(cid);
+            }
+        }
+        return Result.Success(nominated);
+    }
 }

@@ -30,34 +30,41 @@ import {
   type MockMatrixRow,
 } from '../components/outcomesMockData';
 
+const EMPTY_API_BLOCKS: ComponentDto[] = [];
+const EMPTY_API_CLOS: CloDto[] = [];
+const EMPTY_MOCK_CLOS: MockCloItem[] = [];
+const EMPTY_MOCK_ROWS: MockMatrixRow[] = [];
+
 export function OutcomeMappingMatrixPage() {
   const { courseId = '' } = useParams<{ courseId: string }>();
   const { pushToast } = useToast();
 
   const { data: course } = useCourseQuery(courseId);
-  const { data: apiBlocks = [], isLoading: isBlocksLoading } = useAssessableBlocks(courseId);
-  const { data: apiClos = [], isLoading: isClosLoading } = useClos(courseId);
+  const { data: apiBlocks = EMPTY_API_BLOCKS, isLoading: isBlocksLoading } = useAssessableBlocks(courseId);
+  const { data: apiClos = EMPTY_API_CLOS, isLoading: isClosLoading } = useClos(courseId);
   const upsertMutation = useUpsertComponentWeight(courseId);
 
   const courseTitle = course?.name || 'Khóa học';
+
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
 
   // Active CLOs
   const activeClos: MockCloItem[] = useMemo(() => {
     if (apiClos.length > 0) {
       return apiClos.map((c: CloDto, index: number) => {
-        const fb = DEFAULT_CLOS[index % DEFAULT_CLOS.length] ?? DEFAULT_CLOS[0]!;
+        const fb = isMock ? (DEFAULT_CLOS[index % DEFAULT_CLOS.length] ?? DEFAULT_CLOS[0]!) : undefined;
         return {
           id: c.id,
-          code: c.code || fb.code,
-          description: c.description || fb.description,
-          bloomLevelCode: c.bloomLevelCode || fb.bloomLevelCode,
-          weight: fb.weight,
-          assessmentMethod: fb.assessmentMethod,
+          code: c.code || fb?.code || `CLO${index + 1}`,
+          description: c.description || fb?.description || '',
+          bloomLevelCode: c.bloomLevelCode || fb?.bloomLevelCode || '',
+          weight: fb?.weight ?? 0,
+          assessmentMethod: fb?.assessmentMethod ?? '',
         };
       });
     }
-    return DEFAULT_CLOS;
-  }, [apiClos]);
+    return isMock ? DEFAULT_CLOS : EMPTY_MOCK_CLOS;
+  }, [apiClos, isMock]);
 
   // Matrix state: blockId -> Record<cloKey, number>
   // cloKey can be cloId or cloCode
@@ -88,11 +95,12 @@ export function OutcomeMappingMatrixPage() {
         };
       });
     }
-    return DEFAULT_ASSESSMENT_ROWS;
-  }, [apiBlocks, activeClos]);
+    return isMock ? DEFAULT_ASSESSMENT_ROWS : EMPTY_MOCK_ROWS;
+  }, [apiBlocks, activeClos, isMock]);
 
   // Initialize matrix state from activeRows
   useEffect(() => {
+    if (activeRows.length === 0) return;
     const initial: Record<string, Record<string, number>> = {};
     activeRows.forEach((r) => {
       initial[r.blockId] = { ...r.weights };

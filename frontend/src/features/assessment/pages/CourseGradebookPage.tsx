@@ -109,9 +109,8 @@ export function CourseGradebookPage() {
     },
   ];
 
-  // Map API items so real test suite (which tests Quang Trần) passes
   const apiMappedStudents = gradebookList.map((gb, idx) => {
-    const scores = gb.components.map((c) => c.final ?? 8.0);
+    const scores = gb.components.map((c) => c.final ?? c.latest ?? null);
     return {
       id: gb.learner.id || `api-std-${idx}`,
       displayName: gb.learner.displayName,
@@ -122,15 +121,16 @@ export function CourseGradebookPage() {
         .slice(-2)
         .join('')
         .toUpperCase(),
-      quiz: scores[0] ?? 9.0,
-      lab1: scores[1] ?? 8.5,
-      lab4: scores[2] ?? 8.0,
-      midterm: scores[3] ?? 7.5,
-      assign2: scores[4] ?? 8.0,
-      capstone: scores[5] ?? 8.5,
-      total: gb.totalGrade ?? 8.2,
-      rank: gb.classification === 'GIOI' ? 'Giỏi' : 'Khá',
-      rankType: 'GOOD',
+      quiz: scores[0] ?? 0,
+      lab1: scores[1] ?? 0,
+      lab4: scores[2] ?? 0,
+      midterm: scores[3] ?? 0,
+      assign2: scores[4] ?? 0,
+      capstone: scores[5] ?? 0,
+      total: gb.totalGrade ?? 0,
+      rank: gb.classification || '-',
+      rankType: gb.allCloAchieved ? 'EXCELLENT' : 'GOOD',
+      allCloAchieved: gb.allCloAchieved,
     };
   });
 
@@ -195,6 +195,16 @@ export function CourseGradebookPage() {
     document.body.removeChild(link);
   };
 
+  const totalStudentsCount = allStudents.length;
+  const classAvgScore =
+    totalStudentsCount > 0
+      ? (allStudents.reduce((sum, s) => sum + (s.total ?? 0), 0) / totalStudentsCount).toFixed(1)
+      : '0.0';
+  const cloAchievedPercent =
+    gradebookList.length > 0
+      ? ((gradebookList.filter((g) => g.allCloAchieved).length / gradebookList.length) * 100).toFixed(1)
+      : '0.0';
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 text-foreground">
       {/* 1. TOP BREADCRUMB */}
@@ -244,21 +254,21 @@ export function CourseGradebookPage() {
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
               TỔNG SỐ
             </span>
-            <span className="text-sm font-extrabold text-foreground">142 Học viên</span>
+            <span className="text-sm font-extrabold text-foreground">{totalStudentsCount} Học viên</span>
           </div>
 
           <div className="px-3.5 py-1.5 rounded-xl border border-border bg-card shadow-xs">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
               ĐIỂM TB LỚP
             </span>
-            <span className="text-sm font-extrabold text-[#ff7a1a]">7.8 / 10</span>
+            <span className="text-sm font-extrabold text-[#ff7a1a]">{classAvgScore} / 10</span>
           </div>
 
           <div className="px-3.5 py-1.5 rounded-xl border border-border bg-card shadow-xs">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
               ĐẠT CLO
             </span>
-            <span className="text-sm font-extrabold text-emerald-500">82.4%</span>
+            <span className="text-sm font-extrabold text-emerald-500">{cloAchievedPercent}%</span>
           </div>
         </div>
 

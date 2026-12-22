@@ -21,8 +21,6 @@ import {
   Flag,
   MessageSquare,
   CornerDownRight,
-  Sparkles,
-  Check,
   Send,
   Lock,
 } from 'lucide-react';
@@ -41,67 +39,51 @@ import {
 } from '@/shared/ui';
 import {
   useCourseQuery,
+  useCourseOverviewQuery,
+  useNominationSummaryQuery,
   useEnrollMutation,
   useLeaveCourseMutation,
   useAcceptInvitationMutation,
   useNominateCourseMutation,
   useWithdrawNominationMutation,
 } from '../api/courseApi';
+import {
+  useSearchCoursesQuery,
+  useRelatedCoursesQuery,
+} from '@/features/discovery/api/discoveryApi';
+import {
+  useCourseReviews,
+  useCourseReviewSummary,
+  useUpsertReview,
+} from '@/features/assessment/api/assessmentApi';
+import { useCommentsSummaryQuery } from '@/features/learning/api/commentsApi';
+import {
+  useMyBookmarksQuery,
+  useSetBookmarkMutation,
+  useRemoveBookmarkMutation,
+} from '@/features/learning/api/learningApi';
+import { CommentSection } from '@/features/learning/components/CommentSection';
 import { useChaptersQuery } from '@/features/content';
 import { ReportModal } from '@/features/moderation';
 import defaultCourseCover from '@/assets/courses';
 
-interface ReviewItem {
-  id: string;
-  authorName: string;
-  avatarText: string;
-  roleText: string;
-  rating: number;
-  content: string;
-  reply?: {
-    authorName: string;
-    roleBadge: string;
-    timeText: string;
-    content: string;
-  };
+function getInitials(name?: string | null): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'HV';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
 }
 
-const INITIAL_REVIEWS: ReviewItem[] = [
-  {
-    id: 'rev-1',
-    authorName: 'Nguyễn Hoàng Nam',
-    avatarText: 'NH',
-    roleText: 'Học viên chính quy • 2 ngày trước',
-    rating: 5,
-    content:
-      'Mình từng học nhiều khóa Python trên mạng nhưng cách thiết kế bài giảng ở đây thực sự quá đỉnh, giải thích cặn kẽ từ bản chất cơ chế bộ nhớ đến cách viết code Pythonic. Rất khuyến khích các bạn mới bắt đầu học theo lộ trình này!',
-    reply: {
-      authorName: 'Thầy Code Dạo',
-      roleBadge: 'Giảng viên',
-      timeText: '1 ngày trước',
-      content:
-        'Cảm ơn bạn Nam nhé! Chúc bạn giữ vững ngọn lửa đam mê và ứng dụng tốt kiến thức Python vào các dự án thực tế sắp tới!',
-    },
-  },
-  {
-    id: 'rev-2',
-    authorName: 'Lê Thu Trang',
-    avatarText: 'LT',
-    roleText: 'Sinh viên ĐH Bách Khoa • 1 tuần trước',
-    rating: 5,
-    content:
-      'Khóa học rất hay và bám sát thực tế, phần Exception Handling và Context Manager (\'with\' statement) thầy giảng cực chi tiết. Video sắc nét không có quảng cáo, hệ thống flashcard thông minh giúp ghi nhớ cực nhanh.',
-  },
-  {
-    id: 'rev-3',
-    authorName: 'Đặng Minh Quân',
-    avatarText: 'ĐQ',
-    roleText: 'Lập trình viên Golang • 2 tuần trước',
-    rating: 5,
-    content:
-      'Khóa học rất chuẩn chỉ! Điểm mình thích nhất là phần thực hành với pytest và async/await. Rất mong thầy ra thêm khóa Python nâng cao chuyên sâu về Microservices và Data Engineering.',
-  },
-];
+function formatDateVi(isoDate?: string | null): string {
+  if (!isoDate) return '';
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
 
 function getStarLabel(rating: number): string {
   const labels: Record<number, string> = {
@@ -225,44 +207,18 @@ function StarRatingInput({
 export function CourseDetailPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
-  const { user: currentUser, profile } = useAuth();
+  const { user: currentUser } = useAuth();
   const { pushToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'chapters' | 'comments' | 'reviews'>('overview');
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
-  const [isBookmarked, setIsBookmarked] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Reviews submission state
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewHover, setReviewHover] = useState<number>(0);
   const [reviewContent, setReviewContent] = useState<string>('');
-  const [reviewsList, setReviewsList] = useState<ReviewItem[]>(INITIAL_REVIEWS);
-
-  // Comment submission state
-  const [commentContent, setCommentContent] = useState<string>('');
-  const [reportCommentTarget, setReportCommentTarget] = useState<{
-    id: string;
-    authorName: string;
-    content: string;
-  } | null>(null);
-  const [commentsList, setCommentsList] = useState<Array<{ id: string; authorName: string; avatarText: string; timeText: string; content: string }>>([
-    {
-      id: 'cmt-1',
-      authorName: 'Trần Mạnh Dũng',
-      avatarText: 'TM',
-      timeText: '3 giờ trước',
-      content: 'Cho mình hỏi là sau khi hoàn thành khóa này có đủ kiến thức để apply thực tập Backend Python không ạ?',
-    },
-    {
-      id: 'cmt-spam-1',
-      authorName: 'Người dùng ẩn danh',
-      avatarText: 'US',
-      timeText: '42 phút trước',
-      content: '“Dạy thế này mà cũng thu tiền à? Vào nhóm telegram xxx kiếm kèo x100 nhanh hơn học mấy cái lý thuyết rác rưởi này...”',
-    },
-  ]);
 
   const {
     data: course,
@@ -273,12 +229,28 @@ export function CourseDetailPage() {
   } = useCourseQuery(courseId || '');
 
   const { data: allChapters = [], isLoading: isChaptersLoading } = useChaptersQuery(courseId || '');
+  const { data: overviewData } = useCourseOverviewQuery(courseId || '');
+  const { data: nominationSummary } = useNominationSummaryQuery(courseId || '');
+  const { data: reviewSummary } = useCourseReviewSummary(courseId || '');
+  const { data: reviewsResponse } = useCourseReviews(courseId || '', { page: 1, pageSize: 20 });
+  const { data: commentsSummary } = useCommentsSummaryQuery(courseId || '');
+  const { data: authorSearchData } = useSearchCoursesQuery(
+    { ownerId: course?.owner?.id, page: 1, pageSize: 5 },
+    Boolean(course?.owner?.id)
+  );
+  const { data: relatedCourses = [] } = useRelatedCoursesQuery(courseId || '', 4);
+  const { data: myBookmarks = [] } = useMyBookmarksQuery(Boolean(currentUser));
 
   const enrollMutation = useEnrollMutation(courseId || '');
   const leaveMutation = useLeaveCourseMutation(courseId || '');
   const acceptInvitationMutation = useAcceptInvitationMutation();
   const nominateMutation = useNominateCourseMutation(courseId || '');
   const withdrawNominationMutation = useWithdrawNominationMutation(courseId || '');
+  const upsertReviewMutation = useUpsertReview(courseId || '');
+  const setBookmarkMutation = useSetBookmarkMutation(courseId || '');
+  const removeBookmarkMutation = useRemoveBookmarkMutation(courseId || '');
+
+  const isBookmarked = myBookmarks.some((b) => b.courseId === courseId);
 
   const handleEnroll = async () => {
     if (!currentUser) {
@@ -381,7 +353,7 @@ export function CourseDetailPage() {
     }
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
       navigate(`/login?next=/courses/${courseId}`);
@@ -395,54 +367,62 @@ export function CourseDetailPage() {
       return;
     }
 
-    const newRev: ReviewItem = {
-      id: `rev-${Date.now()}`,
-      authorName: profile?.displayName || currentUser.email || 'Tôi (Bạn)',
-      avatarText: profile?.displayName?.slice(0, 2).toUpperCase() || 'ME',
-      roleText: 'Học viên • Vừa xong',
-      rating: reviewRating,
-      content: reviewContent.trim(),
-    };
-
-    setReviewsList([newRev, ...reviewsList]);
-    setReviewContent('');
-    pushToast({
-      title: 'Gửi đánh giá thành công!',
-      description: 'Cảm ơn bạn đã để lại nhận xét quý giá cho khóa học.',
-      tone: 'success',
-    });
+    try {
+      await upsertReviewMutation.mutateAsync({
+        rating: Math.max(1, Math.min(5, Math.round(reviewRating))),
+        commentText: reviewContent.trim(),
+      });
+      setReviewContent('');
+      pushToast({
+        title: 'Gửi đánh giá thành công!',
+        description: 'Cảm ơn bạn đã để lại nhận xét cho khóa học.',
+        tone: 'success',
+      });
+    } catch (err) {
+      const errorObj = err as { detail?: string; message?: string };
+      pushToast({
+        title: 'Không thể gửi đánh giá',
+        description: errorObj?.detail || errorObj?.message || 'Vui lòng thử lại sau.',
+        tone: 'error',
+      });
+    }
   };
 
-  const handleSubmitComment = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleToggleBookmark = async (defaultChapterId?: string) => {
     if (!currentUser) {
       navigate(`/login?next=/courses/${courseId}`);
       return;
     }
-    if (!commentContent.trim()) {
-      pushToast({
-        title: 'Vui lòng nhập nội dung bình luận',
-        tone: 'warning',
-      });
-      return;
-    }
 
-    setCommentsList([
-      {
-        id: `cmt-${Date.now()}`,
-        authorName: profile?.displayName || currentUser.email || 'Tôi (Bạn)',
-        avatarText: profile?.displayName?.slice(0, 2).toUpperCase() || 'ME',
-        timeText: 'Vừa xong',
-        content: commentContent.trim(),
-      },
-      ...commentsList,
-    ]);
-    setCommentContent('');
-    pushToast({
-      title: 'Đã gửi bình luận',
-      description: 'Bình luận của bạn đã được đăng thành công.',
-      tone: 'success',
-    });
+    try {
+      if (isBookmarked) {
+        await removeBookmarkMutation.mutateAsync();
+        pushToast({
+          title: 'Đã bỏ lưu khóa học',
+          tone: 'default',
+        });
+      } else {
+        if (!defaultChapterId) {
+          pushToast({
+            title: 'Khóa học chưa có chương để đánh dấu',
+            tone: 'warning',
+          });
+          return;
+        }
+        await setBookmarkMutation.mutateAsync(defaultChapterId);
+        pushToast({
+          title: 'Đã lưu khóa học',
+          tone: 'success',
+        });
+      }
+    } catch (err) {
+      const errorObj = err as { detail?: string; message?: string };
+      pushToast({
+        title: 'Thao tác thất bại',
+        description: errorObj?.detail || errorObj?.message || 'Không thể cập nhật dấu trang.',
+        tone: 'error',
+      });
+    }
   };
 
   if (isLoading) {
@@ -477,14 +457,44 @@ export function CourseDetailPage() {
   const isPendingApproval = enrollmentStatus === 'PENDING_APPROVAL';
   const isInvited = enrollmentStatus === 'INVITED';
 
-  // Display metadata matching Figma screenshot
-  const courseTitle = course.name || 'Nhập môn Python - Từ Zero tới Hero';
-  const authorName = course.owner?.displayName || 'Thầy Code Dạo';
-  const learnerCountText = (course.ratingCount ? course.ratingCount * 445 : 12460).toLocaleString('vi-VN');
+  // Real metadata derived from backend DTOs
+  const courseTitle = course.name || '';
+  const authorName = course.owner?.displayName || 'Tác giả';
+  const learnerCount = overviewData?.stats?.activeLearners ?? overviewData?.ranking?.byStudents?.classSize ?? 0;
+  const learnerCountText = learnerCount.toLocaleString('vi-VN');
   const chapterCount = chapters.length;
-  const ratingAvgText = (course.ratingAvg || 4.8).toFixed(1).replace('.', ',');
-  const reviewCount = 320;
-  const nominationCount = viewer.hasNominated ? 561 : 560;
+
+  const reviewsList = reviewsResponse?.items ?? [];
+  const reviewCount =
+    reviewSummary?.reviewCount ??
+    reviewSummary?.totalReviews ??
+    reviewsResponse?.count ??
+    course.ratingCount ??
+    0;
+  const avgRatingValue =
+    reviewSummary?.avgRating ??
+    reviewSummary?.averageRating ??
+    reviewsResponse?.avg ??
+    course.ratingAvg ??
+    null;
+  const ratingAvgText =
+    avgRatingValue !== null && avgRatingValue > 0
+      ? avgRatingValue.toFixed(1).replace('.', ',')
+      : '0,0';
+  const ratingDistribution = reviewSummary?.ratingDistribution ?? {};
+
+  const nominationCount =
+    nominationSummary?.nominationCount ??
+    overviewData?.ranking?.byRecommendations?.totalRecommendations ??
+    0;
+  const totalCommentsCount =
+    commentsSummary?.totalComments ??
+    overviewData?.stats?.totalComments ??
+    0;
+
+  const authorCourses = (authorSearchData?.items ?? []).filter((c) => c.id !== courseId);
+  const updatedDateText = formatDateVi(course.updatedAt);
+  const courseTags = course.tags ?? [];
 
 
 
@@ -536,20 +546,40 @@ export function CourseDetailPage() {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  'TC'
+                  getInitials(authorName)
                 )}
               </div>
-              <span className="text-sm font-semibold text-foreground">{authorName}</span>
+              {course.owner?.id ? (
+                <Link
+                  to={`/users/${course.owner.id}`}
+                  className="text-sm font-semibold text-foreground hover:text-brand-orange transition-colors"
+                >
+                  {authorName}
+                </Link>
+              ) : (
+                <span className="text-sm font-semibold text-foreground">{authorName}</span>
+              )}
               <CheckCircle2 className="h-4 w-4 text-emerald-500 fill-emerald-500/20" aria-label="Đã xác minh" />
             </div>
 
             {/* Status & Category Badges Row */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {/* Status Badge: Đang cập nhật */}
-              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-orange-500/15 text-orange-500 border border-orange-500/30">
-                <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
-                <span>Đang cập nhật</span>
-              </span>
+              {course.status === 'COMPLETED' ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span>Đã hoàn thành</span>
+                </span>
+              ) : course.status === 'PAUSED' ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  <span>Tạm dừng</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-orange-500/15 text-orange-500 border border-orange-500/30">
+                  <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                  <span>Đang cập nhật</span>
+                </span>
+              )}
 
               {/* Access Mode Badge */}
               {course.accessMode === 'ONLY_ME' ? (
@@ -573,18 +603,15 @@ export function CourseDetailPage() {
               )}
 
               {/* Tags */}
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium border border-border/70 text-muted-foreground bg-secondary/30">
-                # Python
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium border border-border/70 text-muted-foreground bg-secondary/30">
-                # Lập trình cơ bản
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium border border-border/70 text-muted-foreground bg-secondary/30 hidden sm:inline-block">
-                # AI/Data
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium border border-border/70 text-muted-foreground bg-secondary/30 hidden md:inline-block">
-                # Backend
-              </span>
+              {courseTags.map((tag) => (
+                <Link
+                  key={tag}
+                  to={`/courses?tag=${encodeURIComponent(tag)}`}
+                  className="px-2.5 py-0.5 rounded-full text-xs font-medium border border-border/70 text-muted-foreground bg-secondary/30 hover:text-foreground transition-colors"
+                >
+                  # {tag}
+                </Link>
+              ))}
             </div>
 
             {/* Key Metrics Strip (4 columns: Học viên, Chương học, Đánh giá, Đề cử) */}
@@ -633,10 +660,12 @@ export function CourseDetailPage() {
             </div>
 
             {/* Last Updated line */}
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Clock className="h-3.5 w-3.5" />
-              <span>Cập nhật lần cuối: 15/05/2026 • Ngôn ngữ: Tiếng Việt</span>
-            </div>
+            {updatedDateText && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5" />
+                <span>Cập nhật lần cuối: {updatedDateText}</span>
+              </div>
+            )}
 
             {/* CTA Buttons Row */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -740,13 +769,8 @@ export function CourseDetailPage() {
                     type="button"
                     variant="outline"
                     size="icon"
-                    onClick={() => {
-                      setIsBookmarked(!isBookmarked);
-                      pushToast({
-                        title: !isBookmarked ? 'Đã lưu khóa học' : 'Đã bỏ lưu khóa học',
-                        tone: 'default',
-                      });
-                    }}
+                    onClick={() => handleToggleBookmark(chapters[0]?.id)}
+                    disabled={setBookmarkMutation.isPending || removeBookmarkMutation.isPending}
                     className={`rounded-full border-border/70 ${isBookmarked ? 'text-primary bg-primary/10' : 'text-muted-foreground'}`}
                     title="Lưu khóa học"
                     aria-label="Lưu khóa học"
@@ -817,7 +841,7 @@ export function CourseDetailPage() {
             <MessageSquare className="h-4 w-4" />
             <span>Bình luận</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-secondary/80 text-muted-foreground font-mono">
-              128
+              {totalCommentsCount}
             </span>
           </button>
 
@@ -833,7 +857,7 @@ export function CourseDetailPage() {
             <Star className="h-4 w-4" />
             <span>Đánh giá</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-secondary/80 text-muted-foreground font-mono">
-              320
+              {reviewCount}
             </span>
           </button>
         </div>
@@ -849,101 +873,35 @@ export function CourseDetailPage() {
             </h2>
 
             <div className="space-y-4 text-sm sm:text-base leading-relaxed text-muted-foreground">
-              <p>
-                Lập trình không phải là việc nhớ một đống lý thuyết cú pháp khô cứng. <strong className="font-semibold text-foreground">Nhập môn Python: Từ Zero tới Hero</strong> được thiết kế theo tư duy kiến trúc sư phần mềm, kết hợp triết lý code sạch chuẩn PEP-8 với phương pháp tự động phân rã bài toán phức tạp thành các đơn nguyên logic sắc bén.
-              </p>
-              <p>
-                Dù bạn là người chuyển ngành, sinh viên chuyên ngành khoa học máy tính đang tìm kiếm định hướng thực chiến, hay kỹ sư đang tìm kiếm một ngôn ngữ thứ hai cho các chuẩn ecosystem Machine Learning và AI: mọi bài giải thích trong khóa học đều đi kèm demo trực quan và case study giải thích.
-              </p>
-
-              {isDescriptionExpanded && (
-                <div className="space-y-3 pt-2 text-muted-foreground border-t border-border/40">
-                  <h3 className="font-semibold text-foreground text-sm">Bạn sẽ học được gì sau khóa học này:</h3>
-                  <ul className="list-disc pl-5 space-y-1.5 text-sm">
-                    <li>Làm chủ tư duy lập trình hàm và hướng đối tượng (OOP) nâng cao trong Python 3.12+.</li>
-                    <li>Sử dụng thành thạo Type Hinting, Decorator, Generator, Context Manager và Async/Await.</li>
-                    <li>Hiểu sâu cơ chế quản lý bộ nhớ, Garbage Collection và Global Interpreter Lock (GIL).</li>
-                    <li>Tự tin xây dựng RESTful API và Microservice hoàn chỉnh với FastAPI, SQLAlchemy và Pydantic.</li>
-                  </ul>
-                </div>
+              {course.description ? (
+                <p
+                  className={`whitespace-pre-line ${
+                    !isDescriptionExpanded && course.description.length > 400 ? 'line-clamp-5' : ''
+                  }`}
+                >
+                  {course.description}
+                </p>
+              ) : (
+                <p className="italic text-muted-foreground">
+                  Chưa có mô tả chi tiết cho khóa học này.
+                </p>
               )}
             </div>
 
-            {/* SRS Exclusive Callout Box */}
-            <div className="rounded-2xl border border-orange-500/25 bg-gradient-to-br from-orange-500/10 via-card to-card dark:from-[#201511] dark:via-[#161724] dark:to-[#12131c] p-6 lg:p-7 shadow-sm">
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                {/* Left Description */}
-                <div className="md:col-span-7 space-y-3">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#f97316]">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>HOT / ĐỘC QUYỀN TẠI BRAINMEMO</span>
-                  </div>
-                  <h3 className="font-serif text-lg sm:text-xl font-bold text-foreground">
-                    Mô hình học tập SRS độc quyền của BrainMemo
-                  </h3>
-                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                    Với cơ chế Spaced Repetition (SRS) được tích hợp trực tiếp vào từng bài giảng, BrainMemo giúp bạn ôn tập tự động ngay trước thời điểm não bộ chuẩn bị quên kiến thức vừa học. Tiết kiệm 40% thời gian so với cách học truyền thống.
-                  </p>
-
-                  <div className="pt-2 space-y-2 text-xs sm:text-sm font-medium text-foreground">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-500">
-                        <Check className="h-3 w-3 stroke-[3]" />
-                      </div>
-                      <span>Tự động nhắc lại thông minh</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-500">
-                        <Check className="h-3 w-3 stroke-[3]" />
-                      </div>
-                      <span>Lộ trình cá nhân hóa dựa trên hiệu suất</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Interactive Chart Visual */}
-                <div className="md:col-span-5 flex flex-col items-center justify-center">
-                  <div className="w-full rounded-xl border border-border/50 bg-black/40 p-4 text-center">
-                    <svg viewBox="0 0 320 120" className="w-full h-24 stroke-current">
-                      <line x1="10" y1="100" x2="310" y2="100" stroke="#333" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="10" y1="60" x2="310" y2="60" stroke="#333" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="10" y1="20" x2="310" y2="20" stroke="#333" strokeDasharray="3 3" strokeWidth="1" />
-
-                      <path
-                        d="M 20 25 Q 50 85 90 85 Q 92 30 140 70 Q 142 30 200 55 Q 202 25 290 35"
-                        fill="none"
-                        stroke="#f97316"
-                        strokeWidth="2.5"
-                      />
-
-                      <circle cx="20" cy="25" r="4.5" fill="#10b981" />
-                      <circle cx="91" cy="40" r="4.5" fill="#f59e0b" />
-                      <circle cx="141" cy="35" r="4.5" fill="#06b6d4" />
-                      <circle cx="201" cy="28" r="4.5" fill="#f97316" />
-                      <circle cx="290" cy="35" r="5" fill="#10b981" />
-                    </svg>
-
-                    <p className="mt-2 text-[11px] text-muted-foreground">
-                      Biểu đồ giữ lại kiến thức <strong className="text-foreground">85% sau 30 ngày</strong> (với thuật toán SRS)
-                    </p>
-                  </div>
-                </div>
+            {course.description && course.description.length > 400 && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="pill"
+                  onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
+                  className="text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  <span>{isDescriptionExpanded ? 'Thu gọn nội dung chi tiết' : 'Xem toàn bộ nội dung chi tiết'}</span>
+                  {isDescriptionExpanded ? <ChevronUp className="h-3.5 w-3.5 ml-1.5" /> : <ChevronDown className="h-3.5 w-3.5 ml-1.5" />}
+                </Button>
               </div>
-            </div>
-
-            {/* Toggle Expand Button */}
-            <div className="flex justify-center pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="pill"
-                onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
-                className="text-xs font-semibold text-muted-foreground hover:text-foreground"
-              >
-                <span>{isDescriptionExpanded ? 'Thu gọn nội dung chi tiết' : 'Xem toàn bộ nội dung chi tiết'}</span>
-                {isDescriptionExpanded ? <ChevronUp className="h-3.5 w-3.5 ml-1.5" /> : <ChevronDown className="h-3.5 w-3.5 ml-1.5" />}
-              </Button>
-            </div>
+            )}
           </section>
 
           {/* Section: Chương mới nhất */}
@@ -1011,106 +969,71 @@ export function CourseDetailPage() {
             </div>
           </section>
 
-          {/* Section: Khóa học cùng tác giả Thầy Code Dạo (NO left/right buttons) */}
+          {/* Section: Khóa học cùng tác giả */}
           <section aria-labelledby="author-courses-heading" className="space-y-4">
             <div className="flex items-center gap-2.5">
               <span className="w-1.5 h-5 rounded-full bg-[#f97316]" />
               <h2 id="author-courses-heading" className="font-serif text-lg sm:text-xl font-bold text-foreground">
-                Khóa học cùng tác giả Thầy Code Dạo
+                Khóa học cùng tác giả {authorName}
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Course 1 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="TypeScript & Thiết kế Design System"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500 text-white">
-                    Chuyên sâu
-                  </span>
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    TypeScript & Thiết kế Design System React Chuẩn Doanh Nghiệp
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 8.120
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,9
-                    </span>
-                  </div>
-                </div>
+            {authorCourses.length === 0 ? (
+              <div className="p-4 text-xs text-muted-foreground italic rounded-xl border border-dashed text-center">
+                Tác giả chưa có khóa học công khai nào khác.
               </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {authorCourses.slice(0, 3).map((ac) => (
+                  <Link
+                    key={ac.id}
+                    to={`/courses/${ac.id}`}
+                    className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-primary/40 transition-colors group"
+                  >
+                    <div className="aspect-video w-full bg-muted relative overflow-hidden">
+                      <img
+                        src={ac.coverUrl || defaultCourseCover}
+                        alt={ac.name || ''}
+                        onError={(e) => {
+                          e.currentTarget.src = defaultCourseCover;
+                        }}
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform"
+                      />
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500 text-white">
+                        {ac.status === 'COMPLETED' ? 'Đã hoàn thành' : 'Đang cập nhật'}
+                      </span>
+                    </div>
+                    <div className="p-3.5 space-y-2">
+                      <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug group-hover:text-brand-orange transition-colors">
+                        {ac.name}
+                      </h3>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                        <span className="flex items-center gap-1">
+                          <Users className="h-3 w-3" /> {(ac.learnerCount ?? 0).toLocaleString('vi-VN')}
+                        </span>
+                        <span className="flex items-center gap-1 text-amber-500 font-semibold">
+                          <Star className="h-3 w-3 fill-current" />{' '}
+                          {ac.ratingAvg ? ac.ratingAvg.toFixed(1).replace('.', ',') : '0,0'}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
 
-              {/* Course 2 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="SQL Thực Chiến"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500 text-white">
-                    Đang cập nhật
-                  </span>
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    SQL Thực Chiến & Nghệ Thuật Đánh Index Tối Ưu Triệu Bản Ghi
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 6.450
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,8
-                    </span>
-                  </div>
-                </div>
+                {course.owner?.id && (
+                  <Link
+                    to={`/users/${course.owner.id}`}
+                    className="rounded-xl border border-dashed border-border/80 bg-card/60 flex flex-col items-center justify-center p-6 text-center hover:bg-card transition-colors group"
+                  >
+                    <div className="h-10 w-10 rounded-full border border-border bg-secondary flex items-center justify-center text-muted-foreground group-hover:text-primary transition-colors mb-3">
+                      <ArrowRight className="h-4 w-4" />
+                    </div>
+                    <p className="text-xs font-bold text-foreground">Xem thêm</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Hồ sơ tác giả {authorName}</p>
+                  </Link>
+                )}
               </div>
-
-              {/* Course 3 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="Docker & Kubernetes"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white">
-                    Cơ bản
-                  </span>
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    Docker & Kubernetes Tinh Gọn Cho Lập Trình Viên Ứng Dụng
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 5.710
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,7
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Course 4: Xem thêm */}
-              <div className="rounded-xl border border-dashed border-border/80 bg-card/60 flex flex-col items-center justify-center p-6 text-center hover:bg-card transition-colors cursor-pointer group">
-                <div className="h-10 w-10 rounded-full border border-border bg-secondary flex items-center justify-center text-muted-foreground group-hover:text-primary transition-colors mb-3">
-                  <ArrowRight className="h-4 w-4" />
-                </div>
-                <p className="text-xs font-bold text-foreground">Xem thêm</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">4 khóa học khác cùng tác giả</p>
-              </div>
-            </div>
+            )}
           </section>
 
           {/* Section: Đánh giá từ học viên (With rating input & submit form) */}
@@ -1121,7 +1044,7 @@ export function CourseDetailPage() {
                 Đánh giá từ học viên
               </h2>
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground font-mono">
-                {reviewsList.length + 317} nhận xét
+                {reviewCount} nhận xét
               </span>
             </div>
 
@@ -1130,56 +1053,40 @@ export function CourseDetailPage() {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
                 {/* Left: Overall Score */}
                 <div className="md:col-span-4 flex flex-col items-center justify-center text-center border-b md:border-b-0 md:border-r border-border/50 pb-6 md:pb-0">
-                  <p className="text-5xl font-extrabold text-foreground tracking-tight">4,8</p>
+                  <p className="text-5xl font-extrabold text-foreground tracking-tight">{ratingAvgText}</p>
                   <div className="flex items-center gap-1 text-amber-500 my-2">
                     {[1, 2, 3, 4, 5].map((s) => (
-                      <Star key={s} className="h-4 w-4 fill-current" />
+                      <Star
+                        key={s}
+                        className={`h-4 w-4 ${
+                          avgRatingValue && s <= Math.round(avgRatingValue)
+                            ? 'fill-current'
+                            : 'text-muted-foreground/30'
+                        }`}
+                      />
                     ))}
                   </div>
-                  <p className="text-xs text-muted-foreground">(Dựa trên 320 đánh giá thực tế)</p>
+                  <p className="text-xs text-muted-foreground">
+                    {reviewCount > 0 ? `(Dựa trên ${reviewCount} đánh giá thực tế)` : '(Chưa có đánh giá nào)'}
+                  </p>
                 </div>
 
                 {/* Right: Star Distribution Bars */}
                 <div className="md:col-span-8 space-y-2 text-xs">
-                  <div className="flex items-center gap-3">
-                    <span className="w-10 text-muted-foreground text-right shrink-0">5 sao</span>
-                    <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-                      <div className="h-full bg-[#f97316] rounded-full" style={{ width: '85%' }} />
-                    </div>
-                    <span className="w-8 text-muted-foreground text-right font-mono">85%</span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="w-10 text-muted-foreground text-right shrink-0">4 sao</span>
-                    <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-                      <div className="h-full bg-[#f97316] rounded-full" style={{ width: '10%' }} />
-                    </div>
-                    <span className="w-8 text-muted-foreground text-right font-mono">10%</span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="w-10 text-muted-foreground text-right shrink-0">3 sao</span>
-                    <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-                      <div className="h-full bg-[#f97316] rounded-full" style={{ width: '3%' }} />
-                    </div>
-                    <span className="w-8 text-muted-foreground text-right font-mono">3%</span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="w-10 text-muted-foreground text-right shrink-0">2 sao</span>
-                    <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-                      <div className="h-full bg-[#f97316] rounded-full" style={{ width: '1%' }} />
-                    </div>
-                    <span className="w-8 text-muted-foreground text-right font-mono">1%</span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="w-10 text-muted-foreground text-right shrink-0">1 sao</span>
-                    <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-                      <div className="h-full bg-[#f97316] rounded-full" style={{ width: '1%' }} />
-                    </div>
-                    <span className="w-8 text-muted-foreground text-right font-mono">1%</span>
-                  </div>
+                  {[5, 4, 3, 2, 1].map((star) => {
+                    const distCount =
+                      Number(ratingDistribution[star] ?? ratingDistribution[String(star)] ?? 0);
+                    const pct = reviewCount > 0 ? Math.round((distCount / reviewCount) * 100) : 0;
+                    return (
+                      <div key={star} className="flex items-center gap-3">
+                        <span className="w-10 text-muted-foreground text-right shrink-0">{star} sao</span>
+                        <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
+                          <div className="h-full bg-[#f97316] rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="w-8 text-muted-foreground text-right font-mono">{pct}%</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1214,69 +1121,95 @@ export function CourseDetailPage() {
                 <Button
                   type="submit"
                   size="pill"
+                  disabled={upsertReviewMutation.isPending}
                   className="bg-[#f97316] hover:bg-[#ea580c] text-white font-semibold px-6 text-xs sm:text-sm shadow-md"
                 >
                   <Send className="h-3.5 w-3.5 mr-1.5" />
-                  <span>Gửi đánh giá</span>
+                  <span>{upsertReviewMutation.isPending ? 'Đang gửi...' : 'Gửi đánh giá'}</span>
                 </Button>
               </div>
             </form>
 
             {/* Reviews List */}
-            <div className="space-y-4">
-              {reviewsList.map((rev) => (
-                <div
-                  key={rev.id}
-                  className="rounded-xl border border-border/50 bg-card p-5 space-y-3 dark:bg-[#151622]"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-full bg-primary/20 text-primary font-bold text-xs flex items-center justify-center">
-                        {rev.avatarText}
+            {reviewsList.length === 0 ? (
+              <div className="p-6 text-xs text-muted-foreground italic rounded-xl border border-dashed text-center">
+                Chưa có đánh giá nào cho khóa học này. Hãy là người đầu tiên chia sẻ cảm nhận!
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {reviewsList.slice(0, 3).map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="rounded-xl border border-border/50 bg-card p-5 space-y-3 dark:bg-[#151622]"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        {rev.user?.avatarUrl ? (
+                          <img
+                            src={rev.user.avatarUrl}
+                            alt={rev.user.displayName}
+                            className="h-9 w-9 rounded-full object-cover border border-border"
+                          />
+                        ) : (
+                          <div className="h-9 w-9 rounded-full bg-primary/20 text-primary font-bold text-xs flex items-center justify-center">
+                            {getInitials(rev.user?.displayName)}
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">
+                            {rev.user?.displayName || 'Học viên'}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {formatDateVi(rev.createdAt)}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">{rev.authorName}</p>
-                        <p className="text-[11px] text-muted-foreground">{rev.roleText}</p>
-                      </div>
+                      <RatingStarsDisplay rating={rev.rating} />
                     </div>
-                    <RatingStarsDisplay rating={rev.rating} />
-                  </div>
-                  <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
-                    {rev.content}
-                  </p>
-
-                  {/* Nested Author Reply */}
-                  {rev.reply && (
-                    <div className="rounded-lg bg-secondary/50 p-3.5 border border-border/40 ml-4 sm:ml-8 mt-2 space-y-2">
-                      <div className="flex items-center gap-2">
-                        <CornerDownRight className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span className="text-xs font-bold text-foreground">{rev.reply.authorName}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-500 text-[10px] font-semibold">
-                          {rev.reply.roleBadge}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">• {rev.reply.timeText}</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed pl-5">
-                        {rev.reply.content}
+                    {rev.commentText && (
+                      <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
+                        {rev.commentText}
                       </p>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    )}
 
-            {/* View more reviews button */}
-            <div className="flex justify-center pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="pill"
-                onClick={() => setActiveTab('reviews')}
-                className="text-xs font-semibold text-muted-foreground hover:text-foreground"
-              >
-                <span>Xem thêm 317 đánh giá khác</span>
-              </Button>
-            </div>
+                    {/* Nested Author Reply */}
+                    {rev.replyText && (
+                      <div className="rounded-lg bg-secondary/50 p-3.5 border border-border/40 ml-4 sm:ml-8 mt-2 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <CornerDownRight className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span className="text-xs font-bold text-foreground">{authorName}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-500 text-[10px] font-semibold">
+                            Giảng viên
+                          </span>
+                          {rev.repliedAt && (
+                            <span className="text-[10px] text-muted-foreground">
+                              • {formatDateVi(rev.repliedAt)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground leading-relaxed pl-5">
+                          {rev.replyText}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {reviewCount > 3 && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="pill"
+                  onClick={() => setActiveTab('reviews')}
+                  className="text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  <span>Xem tất cả {reviewCount} đánh giá</span>
+                </Button>
+              </div>
+            )}
           </section>
 
           {/* Section: Khóa học tương tự có thể bạn quan tâm */}
@@ -1288,103 +1221,49 @@ export function CourseDetailPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Card 1 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="Toán Rời Rạc & Lý Thuyết Đồ Thị"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    Toán Rời Rạc & Lý Thuyết Đồ Thị Dành Cho Lập Trình Viên
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 4.120
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,9
-                    </span>
-                  </div>
-                </div>
+            {relatedCourses.length === 0 ? (
+              <div className="p-4 text-xs text-muted-foreground italic rounded-xl border border-dashed text-center">
+                Chưa có khóa học tương tự nào.
               </div>
-
-              {/* Card 2 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="Cấu Trúc Dữ Liệu & Giải Thuật"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    Cấu Trúc Dữ Liệu & Giải Thuật: Chinh Phục LeetCode Cơ Bản
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 9.350
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,8
-                    </span>
-                  </div>
-                </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {relatedCourses.slice(0, 4).map((rc) => (
+                  <Link
+                    key={rc.id}
+                    to={`/courses/${rc.id}`}
+                    className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-primary/40 transition-colors group"
+                  >
+                    <div className="aspect-video w-full bg-muted relative overflow-hidden">
+                      <img
+                        src={rc.coverUrl || defaultCourseCover}
+                        alt={rc.name || ''}
+                        onError={(e) => {
+                          e.currentTarget.src = defaultCourseCover;
+                        }}
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform"
+                      />
+                    </div>
+                    <div className="p-3.5 space-y-2">
+                      <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug group-hover:text-brand-orange transition-colors">
+                        {rc.name}
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {rc.owner?.displayName || 'Tác giả'}
+                      </p>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                        <span className="flex items-center gap-1">
+                          <Users className="h-3 w-3" /> {(rc.learnerCount ?? 0).toLocaleString('vi-VN')}
+                        </span>
+                        <span className="flex items-center gap-1 text-amber-500 font-semibold">
+                          <Star className="h-3 w-3 fill-current" />{' '}
+                          {rc.ratingAvg ? rc.ratingAvg.toFixed(1).replace('.', ',') : '0,0'}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
               </div>
-
-              {/* Card 3 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="Thiết Kế Hệ Thống Phân Tán"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    Thiết Kế Hệ Thống Phân Tán (System Design Fundamentals)
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 7.820
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,9
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 4 */}
-              <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-sm dark:bg-[#151622] hover:border-border transition-colors group">
-                <div className="aspect-video w-full bg-muted relative overflow-hidden">
-                  <img
-                    src={defaultCourseCover}
-                    alt="Deep Learning & Mạng Nơ-ron"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                </div>
-                <div className="p-3.5 space-y-2">
-                  <h3 className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
-                    Deep Learning & Xây Dựng Mạng Nơ-ron Từ Con Số 0
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> 4.190
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                      <Star className="h-3 w-3 fill-current" /> 4,8
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            )}
           </section>
         </div>
       )}
@@ -1458,73 +1337,10 @@ export function CourseDetailPage() {
         </section>
       )}
 
-      {/* 5. Tab 3 Content: Bình luận (NO "Thảo luận & Hỏi đáp cộng đồng", "Viết bình luận") */}
-      {activeTab === 'comments' && (
-        <section aria-label="Bình luận khóa học" className="space-y-6">
-          {/* New comment input box */}
-          <form
-            onSubmit={handleSubmitComment}
-            className="rounded-xl border border-border/60 bg-card p-5 space-y-3 dark:bg-[#151622] shadow-sm"
-          >
-            <p className="text-sm font-bold text-foreground">Viết bình luận</p>
-            <textarea
-              rows={3}
-              value={commentContent}
-              onChange={(e) => setCommentContent(e.target.value)}
-              placeholder="Chia sẻ ý kiến hoặc đóng góp thắc mắc của bạn..."
-              className="w-full rounded-xl border border-border/70 bg-background p-3.5 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#f97316]/50 resize-none transition-all"
-            />
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                size="pill"
-                className="bg-[#f97316] hover:bg-[#ea580c] text-white font-semibold px-6 text-xs sm:text-sm shadow-md"
-              >
-                <Send className="h-3.5 w-3.5 mr-1.5" />
-                <span>Gửi bình luận</span>
-              </Button>
-            </div>
-          </form>
-
-          {/* Comments list */}
-          <div className="space-y-3">
-            {commentsList.map((cmt) => (
-              <div
-                key={cmt.id}
-                className="rounded-xl border border-border/50 bg-card p-4 space-y-2 dark:bg-[#151622]"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="h-7 w-7 rounded-full bg-primary/20 text-primary font-bold text-[10px] flex items-center justify-center">
-                      {cmt.avatarText}
-                    </div>
-                    <span className="text-xs font-semibold text-foreground">{cmt.authorName}</span>
-                    <span className="text-[10px] text-muted-foreground">• {cmt.timeText}</span>
-                  </div>
-
-                  {/* Nút lá cờ báo cáo người dùng / bình luận */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setReportCommentTarget({
-                        id: cmt.id,
-                        authorName: cmt.authorName,
-                        content: cmt.content,
-                      })
-                    }
-                    title="Báo cáo bình luận vi phạm"
-                    aria-label={`Báo cáo bình luận của ${cmt.authorName}`}
-                    className="p-1.5 text-muted-foreground hover:text-red-500 rounded-lg hover:bg-muted/50 transition-colors"
-                  >
-                    <Flag className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <p className="text-xs sm:text-sm text-foreground/90 pl-9 leading-relaxed">
-                  {cmt.content}
-                </p>
-              </div>
-            ))}
-          </div>
+      {/* 5. Tab 3 Content: Bình luận */}
+      {activeTab === 'comments' && courseId && (
+        <section aria-label="Bình luận khóa học">
+          <CommentSection courseId={courseId} isOwner={Boolean(isOwner)} />
         </section>
       )}
 
@@ -1534,10 +1350,12 @@ export function CourseDetailPage() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <h2 id="all-reviews-heading" className="font-serif text-xl font-bold text-foreground">
-                Tất cả {reviewsList.length + 317} đánh giá
+                Tất cả {reviewCount} đánh giá
               </h2>
               <p className="text-xs text-muted-foreground mt-1">
-                Điểm trung bình 4,8 / 5.0 từ người học thực tế
+                {reviewCount > 0
+                  ? `Điểm trung bình ${ratingAvgText} / 5.0 từ người học thực tế`
+                  : 'Chưa có đánh giá nào cho khóa học này'}
               </p>
             </div>
           </div>
@@ -1569,39 +1387,74 @@ export function CourseDetailPage() {
               <Button
                 type="submit"
                 size="pill"
+                disabled={upsertReviewMutation.isPending}
                 className="bg-[#f97316] hover:bg-[#ea580c] text-white font-semibold px-6 text-xs sm:text-sm shadow-md"
               >
                 <Send className="h-3.5 w-3.5 mr-1.5" />
-                <span>Gửi đánh giá</span>
+                <span>{upsertReviewMutation.isPending ? 'Đang gửi...' : 'Gửi đánh giá'}</span>
               </Button>
             </div>
           </form>
 
           {/* List of reviews */}
-          <div className="space-y-4">
-            {reviewsList.map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-xl border border-border/50 bg-card p-5 space-y-3 dark:bg-[#151622]"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-full bg-primary/20 text-primary font-bold text-xs flex items-center justify-center">
-                      {rev.avatarText}
+          {reviewsList.length === 0 ? (
+            <div className="p-6 text-xs text-muted-foreground italic rounded-xl border border-dashed text-center">
+              Chưa có đánh giá nào cho khóa học này.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {reviewsList.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="rounded-xl border border-border/50 bg-card p-5 space-y-3 dark:bg-[#151622]"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      {rev.user?.avatarUrl ? (
+                        <img
+                          src={rev.user.avatarUrl}
+                          alt={rev.user.displayName}
+                          className="h-9 w-9 rounded-full object-cover border border-border"
+                        />
+                      ) : (
+                        <div className="h-9 w-9 rounded-full bg-primary/20 text-primary font-bold text-xs flex items-center justify-center">
+                          {getInitials(rev.user?.displayName)}
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">
+                          {rev.user?.displayName || 'Học viên'}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {formatDateVi(rev.createdAt)}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">{rev.authorName}</p>
-                      <p className="text-[11px] text-muted-foreground">{rev.roleText}</p>
-                    </div>
+                    <RatingStarsDisplay rating={rev.rating} />
                   </div>
-                  <RatingStarsDisplay rating={rev.rating} />
+                  {rev.commentText && (
+                    <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
+                      {rev.commentText}
+                    </p>
+                  )}
+                  {rev.replyText && (
+                    <div className="rounded-lg bg-secondary/50 p-3.5 border border-border/40 ml-4 sm:ml-8 mt-2 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <CornerDownRight className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="text-xs font-bold text-foreground">{authorName}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-500 text-[10px] font-semibold">
+                          Giảng viên
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed pl-5">
+                        {rev.replyText}
+                      </p>
+                    </div>
+                  )}
                 </div>
-                <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
-                  {rev.content}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -1644,18 +1497,6 @@ export function CourseDetailPage() {
           targetId={courseId}
           targetTitle={courseTitle}
           targetThumbnailUrl={course?.coverUrl || undefined}
-        />
-      ) : null}
-
-      {/* Comment / User Report Modal */}
-      {reportCommentTarget ? (
-        <ReportModal
-          isOpen={Boolean(reportCommentTarget)}
-          onClose={() => setReportCommentTarget(null)}
-          targetType="COMMENT"
-          targetId={reportCommentTarget.id}
-          targetAuthorName={reportCommentTarget.authorName}
-          targetContent={reportCommentTarget.content}
         />
       ) : null}
     </div>

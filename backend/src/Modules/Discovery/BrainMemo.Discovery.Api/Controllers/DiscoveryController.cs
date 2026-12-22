@@ -43,13 +43,42 @@ public sealed class DiscoveryController : ControllerBase
         [FromQuery] string? sort,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] Guid? ownerId = null,
         CancellationToken ct = default)
     {
         Guid? currentUserId = TryGetCurrentUserId(out Guid uid) ? uid : null;
-        SearchCoursesFilter filter = new(q, tag, accessMode, status, sort, page, pageSize);
+        SearchCoursesFilter filter = new(q, tag, accessMode, status, sort, page, pageSize, ownerId);
 
         PagedCourseCardsDto result = await _discoveryContract.SearchCoursesAsync(filter, currentUserId, ct);
         return Ok(result);
+    }
+
+    [HttpGet("latest-reviews")]
+    [ProducesResponseType<IReadOnlyList<LatestReviewItemDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetLatestReviews([FromQuery] int limit = 10, CancellationToken ct = default)
+    {
+        IReadOnlyList<LatestReviewItemDto> reviews = await _discoveryContract.GetLatestReviewsAsync(limit, ct);
+        return Ok(reviews);
+    }
+
+    [HttpGet("recent-nominations")]
+    [ProducesResponseType<IReadOnlyList<RecentNominationItemDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRecentNominations([FromQuery] int limit = 10, CancellationToken ct = default)
+    {
+        Guid? currentUserId = TryGetCurrentUserId(out Guid uid) ? uid : null;
+        IReadOnlyList<RecentNominationItemDto> nominations = await _discoveryContract.GetRecentNominationsAsync(currentUserId, limit, ct);
+        return Ok(nominations);
+    }
+
+    [HttpGet("courses/{courseId:guid}/related")]
+    [ProducesResponseType<IReadOnlyList<CourseCardDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRelatedCourses(
+        [FromRoute] Guid courseId,
+        [FromQuery] int limit = 4,
+        CancellationToken ct = default)
+    {
+        IReadOnlyList<CourseCardDto> related = await _discoveryContract.GetRelatedCoursesAsync(courseId, limit, ct);
+        return Ok(related);
     }
 
     [HttpGet("top10")]

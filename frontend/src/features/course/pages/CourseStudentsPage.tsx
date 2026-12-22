@@ -200,31 +200,17 @@ export function CourseStudentsPage() {
     }
   };
 
-  // Extra mock metadata for realistic rendering matching image
-  const getStudentDisplayData = (item: EnrollmentDto, index: number) => {
+  const getStudentDisplayData = (item: EnrollmentDto) => {
     const isPending = item.status === 'PENDING_APPROVAL';
     const isInvited = item.status === 'INVITED';
     const isRemoved = item.status === 'REMOVED';
-
-    // Mock progress & activity details matching Figma/screenshot
-    const progressList = [92, 68, 100, 0, 0, 25];
-    const chapterList = ['22/24 chương', '16/24 chương', '24/24 chương', '–', '–', '6/24 chương'];
-    const srsList = ['✓ 140 thẻ nhớ Mastered', '85 thẻ ôn tập hôm nay', '', '', '', ''];
-    const lastActiveList = ['15 phút trước', '2 giờ trước', 'Hôm qua', '10 phút trước', '2 ngày trước', '1 tháng trước'];
-
-    const progress = progressList[index % progressList.length] ?? 0;
-    const chapters = chapterList[index % chapterList.length] ?? '–';
-    const srs = srsList[index % srsList.length] ?? '';
-    const lastActive = lastActiveList[index % lastActiveList.length] || '15 phút trước';
+    const progress = (item as any).progressPercent as number | undefined;
     const enrolledDate = item.statusChangedAt
       ? new Date(item.statusChangedAt).toLocaleDateString('vi-VN')
-      : '12/10/2024';
+      : '-';
 
     return {
-      progress,
-      chapters,
-      srs,
-      lastActive,
+      progress: typeof progress === 'number' ? Math.round(progress) : null,
       enrolledDate,
       isPending,
       isInvited,
@@ -294,15 +280,11 @@ export function CourseStudentsPage() {
             }`}
           >
             <span>Đang học</span>
-            <span
-              className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                activeTab === 'ACTIVE'
-                  ? 'bg-[#ff7a1a] text-white'
-                  : 'bg-muted text-muted-foreground'
-              }`}
-            >
-              1.240
-            </span>
+            {activeTab === 'ACTIVE' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -316,9 +298,11 @@ export function CourseStudentsPage() {
             }`}
           >
             <span>Đã hoàn thành</span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              412
-            </span>
+            {activeTab === 'COMPLETED' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -332,10 +316,11 @@ export function CourseStudentsPage() {
             }`}
           >
             <span>Chờ duyệt</span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500 flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-              5
-            </span>
+            {activeTab === 'PENDING_APPROVAL' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500">
+                {items.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -349,9 +334,11 @@ export function CourseStudentsPage() {
             }`}
           >
             <span>Đã mời</span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              14
-            </span>
+            {activeTab === 'INVITED' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -365,9 +352,11 @@ export function CourseStudentsPage() {
             }`}
           >
             <span>Đã rời</span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              38
-            </span>
+            {activeTab === 'LEFT' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -381,9 +370,11 @@ export function CourseStudentsPage() {
             }`}
           >
             <span>Bị xóa</span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              6
-            </span>
+            {activeTab === 'REMOVED' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
         </div>
 
@@ -541,7 +532,7 @@ export function CourseStudentsPage() {
                   const studentEmail = (item.user as { email?: string })?.email || 'Chưa có email';
                   const itemId = item.id || `enr-row-${index}`;
                   const isChecked = selectedIds.includes(itemId);
-                  const displayData = getStudentDisplayData(item, index);
+                  const displayData = getStudentDisplayData(item);
 
                   const initials = studentName
                     .trim()
@@ -616,11 +607,10 @@ export function CourseStudentsPage() {
                           <div className="text-xs text-muted-foreground italic">
                             Chưa kích hoạt đường link mời
                           </div>
-                        ) : (
+                        ) : displayData.progress !== null ? (
                           <div className="space-y-1 max-w-[200px]">
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-bold text-[#ff7a1a]">{displayData.progress}%</span>
-                              <span className="text-muted-foreground">{displayData.chapters}</span>
                             </div>
                             <div className="w-full bg-muted h-1.5 rounded-full overflow-hidden">
                               <div
@@ -632,29 +622,15 @@ export function CourseStudentsPage() {
                                 style={{ width: `${displayData.progress}%` }}
                               />
                             </div>
-                            {displayData.srs && (
-                              <p
-                                className={`text-[10px] ${
-                                  displayData.srs.startsWith('✓')
-                                    ? 'text-emerald-500 dark:text-emerald-400 font-medium'
-                                    : 'text-muted-foreground'
-                                }`}
-                              >
-                                {displayData.srs}
-                              </p>
-                            )}
                           </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">-</span>
                         )}
                       </td>
 
                       {/* Last Active */}
                       <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                        <div className="flex items-center gap-1.5">
-                          {displayData.lastActive.includes('phút') && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                          )}
-                          <span>{displayData.lastActive}</span>
-                        </div>
+                        <span>{displayData.enrolledDate}</span>
                       </td>
 
                       {/* Status */}
@@ -771,7 +747,9 @@ export function CourseStudentsPage() {
           {/* 8. TABLE FOOTER & PAGINATION */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 sm:px-5 border-t border-border bg-card text-xs text-muted-foreground">
             <div className="flex items-center gap-4">
-              <span>Hiển thị 1 - {filteredItems.length} của 1.240 học viên</span>
+              <span>
+                Hiển thị {filteredItems.length} học viên
+              </span>
               <div className="flex items-center gap-1.5">
                 <span>Số hàng:</span>
                 <span className="font-semibold text-foreground">Tối đa 50</span>

@@ -25,4 +25,6 @@ public interface ICourseContract
     Result<PagedResult<CourseReviewQueueItemDto>> ListCourseReviewQueue(string? status, int page, int pageSize) =>
         Result.Success(new PagedResult<CourseReviewQueueItemDto>(Array.Empty<CourseReviewQueueItemDto>(), page, pageSize, 0));
     Result<int> CountPendingCourseReviews() => Result.Success(0);
+    Result<HashSet<Guid>> GetNominatedCourseIds(Guid userId, IReadOnlyList<Guid> courseIds) =>
+        Result.Success(new HashSet<Guid>());
 }

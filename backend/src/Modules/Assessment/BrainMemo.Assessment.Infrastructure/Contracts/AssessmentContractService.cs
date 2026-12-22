@@ -227,4 +227,19 @@ public class AssessmentContractService : IAssessmentContract
     {
         return Result.Success<IReadOnlyList<CloStatDto>>(Array.Empty<CloStatDto>());
     }
+
+    public Result<IReadOnlyList<LatestReviewSummaryDto>> GetLatestCourseReviews(int limit)
+    {
+        var reviews = _repository.GetLatestReviewsAsync(limit).GetAwaiter().GetResult();
+        var result = reviews
+            .Select(r => new LatestReviewSummaryDto(
+                r.Id,
+                r.CourseId,
+                r.UserId,
+                r.Rating,
+                r.CommentText,
+                r.CreatedAt))
+            .ToList();
+        return Result.Success<IReadOnlyList<LatestReviewSummaryDto>>(result);
+    }
 }

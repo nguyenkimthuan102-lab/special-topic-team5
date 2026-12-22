@@ -696,9 +696,11 @@ export interface CourseReviewsResponseDto {
 }
 
 export interface CourseReviewSummaryDto {
-  averageRating: number;
-  totalReviews: number;
-  ratingDistribution: Record<number, number>;
+  averageRating?: number | null;
+  avgRating?: number | null;
+  totalReviews?: number;
+  reviewCount?: number;
+  ratingDistribution?: Record<number | string, number>;
 }
 
 export interface UpsertReviewRequest {

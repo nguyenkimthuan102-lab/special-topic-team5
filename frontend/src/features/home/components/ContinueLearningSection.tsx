@@ -10,39 +10,8 @@ export interface InProgressCourseItem {
   totalChapters?: number;
 }
 
-const DEFAULT_IN_PROGRESS_COURSES: InProgressCourseItem[] = [
-  {
-    id: 'crs-01',
-    title: 'Python Nâng Cao & Tối Ưu Thuật Toán',
-    progressPercent: 75,
-    currentLessonTitle: 'Chương 4: Tối ưu bộ nhớ với Generator',
-    totalChapters: 12,
-  },
-  {
-    id: 'crs-02',
-    title: 'Trí Tuệ Nhân Tạo & Kỹ Thuật Prompting Thực Chiến',
-    progressPercent: 25,
-    currentLessonTitle: 'Chương 2: Xây dựng Chain với LangChain',
-    totalChapters: 12,
-  },
-  {
-    id: 'crs-03',
-    title: 'Cấu Trúc Dữ Liệu & Giải Thuật Thực Chiến',
-    progressPercent: 60,
-    currentLessonTitle: 'Chương 7: Đồ thị và thuật toán Dijkstra',
-    totalChapters: 15,
-  },
-  {
-    id: 'crs-04',
-    title: 'Lập Trình Vi Điều Khiển & IoT với ESP32',
-    progressPercent: 15,
-    currentLessonTitle: 'Chương 1: Giới thiệu kiến trúc ESP32',
-    totalChapters: 10,
-  },
-];
-
 export function ContinueLearningSection({
-  courses = DEFAULT_IN_PROGRESS_COURSES,
+  courses = [],
 }: {
   courses?: InProgressCourseItem[];
 }) {

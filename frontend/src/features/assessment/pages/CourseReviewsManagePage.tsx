@@ -71,8 +71,8 @@ export function CourseReviewsManagePage() {
     ? rawReviews.filter((r) => r.rating === selectedStarFilter)
     : rawReviews;
 
-  const avgRating = summary?.averageRating ?? reviewsData?.avg ?? 5.0;
-  const totalCount = summary?.totalReviews ?? reviewsData?.count ?? rawReviews.length;
+  const avgRating = summary?.avgRating ?? summary?.averageRating ?? reviewsData?.avg ?? 0;
+  const totalCount = summary?.reviewCount ?? summary?.totalReviews ?? reviewsData?.count ?? rawReviews.length;
   const ratingDist = summary?.ratingDistribution || { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
 
   const isLoading = isReviewsLoading || isSummaryLoading;

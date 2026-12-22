@@ -71,7 +71,7 @@ export function ChapterVersionHistoryPage() {
             title: currentChapter.title || 'Chương không có tiêu đề',
             description: currentChapter.description || '',
             blocks: currentChapter.blocks || [],
-            authorName: 'Quang Trần (Bạn)',
+            authorName: 'Chủ biên',
           },
         ];
       }
@@ -86,19 +86,18 @@ export function ChapterVersionHistoryPage() {
           title: ext.title || currentChapter?.title,
           description: ext.description !== undefined ? ext.description : currentChapter?.description,
           blocks: currentChapter?.blocks || [],
-          authorName: ext.authorName || 'Quang Trần (Bạn)',
+          authorName: ext.authorName || 'Chủ biên',
         };
       }
       return {
         ...ext,
-        title: ext.title || currentChapter?.title || 'Chương 4: Hàm & Phạm vi biến (Scope)',
+        title: ext.title || currentChapter?.title || 'Phiên bản chương',
         description:
           ext.description !== undefined
             ? ext.description
-            : currentChapter?.description ||
-              'Nắm vững quy tắc phân định phạm vi LEGB (Local, Enclosing, Global, Built-in), lambda function và cơ chế tạo đóng kín (Closures) trong kiến trúc ngôn ngữ Python.',
+            : currentChapter?.description || '',
         blocks: ext.blocks || currentChapter?.blocks || [],
-        authorName: ext.authorName || 'Quang Trần',
+        authorName: ext.authorName || 'Chủ biên',
       };
     });
   }, [rawVersions, currentChapter]);

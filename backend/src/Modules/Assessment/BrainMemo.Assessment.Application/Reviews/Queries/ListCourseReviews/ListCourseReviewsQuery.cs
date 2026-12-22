@@ -2,6 +2,7 @@ using BrainMemo.Assessment.Application.Abstractions;
 using BrainMemo.Assessment.Application.DTOs;
 using BrainMemo.BuildingBlocks.Abstractions.Cqrs;
 using BrainMemo.Identity.Contracts;
+using BrainMemo.Profile.Contracts;
 using BrainMemo.SharedKernel.Pagination;
 using BrainMemo.SharedKernel.Results;
 
@@ -14,7 +15,8 @@ public sealed record ListCourseReviewsQuery(
 
 public sealed class ListCourseReviewsQueryHandler(
     IAssessmentRepository repository,
-    IIdentityContract identityContract) : IQueryHandler<ListCourseReviewsQuery, ReviewsListResponseDto>
+    IIdentityContract identityContract,
+    IProfileContract? profileContract = null) : IQueryHandler<ListCourseReviewsQuery, ReviewsListResponseDto>
 {
     public async Task<Result<ReviewsListResponseDto>> Handle(ListCourseReviewsQuery request, CancellationToken cancellationToken)
     {
@@ -28,10 +30,21 @@ public sealed class ListCourseReviewsQueryHandler(
         var usersRes = userIds.Count > 0 ? await identityContract.GetUserSummary(userIds, cancellationToken) : null;
         var userDict = usersRes?.IsSuccess == true ? usersRes.Value.ToDictionary(u => u.Id) : new();
 
+        var profilesRes = userIds.Count > 0 && profileContract != null
+            ? await profileContract.GetDisplayInfo(userIds, cancellationToken)
+            : null;
+        var profileDict = profilesRes?.IsSuccess == true
+            ? profilesRes.Value.ToDictionary(p => p.UserId)
+            : new();
+
         var items = reviews.Select(r =>
         {
             userDict.TryGetValue(r.UserId, out var u);
-            var userRef = new UserRefDto(r.UserId, u?.Email ?? "Học viên", null, u?.Email);
+            profileDict.TryGetValue(r.UserId, out var p);
+            string displayName = !string.IsNullOrWhiteSpace(p?.DisplayName)
+                ? p.DisplayName
+                : (!string.IsNullOrWhiteSpace(u?.Email) ? u.Email.Split('@')[0] : "Học viên");
+            var userRef = new UserRefDto(r.UserId, displayName, p?.AvatarUrl, u?.Email);
 
             return new ReviewDto(
                 r.Id,

@@ -255,7 +255,11 @@ export function CourseDiscoveryPage() {
 
       return true;
     });
-  }, [qParam, selectedTags, accessModeParam, statusParam]);
+  }, [isMock, searchData, qParam, selectedTags, accessModeParam, statusParam]);
+
+  const totalPages = !isMock
+    ? Math.max(1, searchData?.meta?.totalPages ?? 1)
+    : 1;
 
   const hasActiveFilters = Boolean(
     qParam || tagParam || accessModeParam || statusParam || sortParam !== 'RECENTLY_UPDATED'
@@ -738,67 +742,41 @@ export function CourseDiscoveryPage() {
 
         {/* Middle: Page Numbers */}
         <div className="flex items-center gap-1.5">
+          {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => i + 1).map((pageNum) => (
+            <button
+              key={pageNum}
+              type="button"
+              onClick={() => updateFilters({ page: pageNum.toString() })}
+              className={`w-7 h-7 rounded-full flex items-center justify-center font-medium text-xs transition-colors cursor-pointer ${
+                pageParam === pageNum
+                  ? 'bg-[#f97316] text-white font-bold shadow-2xs'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
+              }`}
+            >
+              {pageNum}
+            </button>
+          ))}
+          {totalPages > 7 && (
+            <>
+              <span className="px-1 text-zinc-400 dark:text-zinc-600">...</span>
+              <button
+                type="button"
+                onClick={() => updateFilters({ page: totalPages.toString() })}
+                className={`w-7 h-7 rounded-full flex items-center justify-center font-medium text-xs transition-colors cursor-pointer ${
+                  pageParam === totalPages
+                    ? 'bg-[#f97316] text-white font-bold shadow-2xs'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
+                }`}
+              >
+                {totalPages}
+              </button>
+            </>
+          )}
           <button
             type="button"
-            onClick={() => updateFilters({ page: '1' })}
-            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs transition-colors cursor-pointer ${
-              pageParam === 1
-                ? 'bg-[#f97316] text-white shadow-2xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
-            }`}
-          >
-            1
-          </button>
-          <button
-            type="button"
-            onClick={() => updateFilters({ page: '2' })}
-            className={`w-7 h-7 rounded-full flex items-center justify-center font-medium text-xs transition-colors cursor-pointer ${
-              pageParam === 2
-                ? 'bg-[#f97316] text-white shadow-2xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
-            }`}
-          >
-            2
-          </button>
-          <button
-            type="button"
-            onClick={() => updateFilters({ page: '3' })}
-            className={`w-7 h-7 rounded-full flex items-center justify-center font-medium text-xs transition-colors cursor-pointer ${
-              pageParam === 3
-                ? 'bg-[#f97316] text-white shadow-2xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
-            }`}
-          >
-            3
-          </button>
-          <button
-            type="button"
-            onClick={() => updateFilters({ page: '4' })}
-            className={`w-7 h-7 rounded-full flex items-center justify-center font-medium text-xs transition-colors cursor-pointer ${
-              pageParam === 4
-                ? 'bg-[#f97316] text-white shadow-2xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
-            }`}
-          >
-            4
-          </button>
-          <span className="px-1 text-zinc-400 dark:text-zinc-600">...</span>
-          <button
-            type="button"
-            onClick={() => updateFilters({ page: '8' })}
-            className={`w-7 h-7 rounded-full flex items-center justify-center font-medium text-xs transition-colors cursor-pointer ${
-              pageParam === 8
-                ? 'bg-[#f97316] text-white shadow-2xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-foreground'
-            }`}
-          >
-            8
-          </button>
-          <button
-            type="button"
-            disabled={pageParam >= 8}
+            disabled={pageParam >= totalPages}
             onClick={() =>
-              updateFilters({ page: Math.min(8, pageParam + 1).toString() })
+              updateFilters({ page: Math.min(totalPages, pageParam + 1).toString() })
             }
             className="px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
@@ -819,7 +797,7 @@ export function CourseDiscoveryPage() {
             type="button"
             onClick={() => {
               const p = parseInt(targetPageInput, 10);
-              if (!isNaN(p) && p >= 1 && p <= 8) {
+              if (!isNaN(p) && p >= 1 && p <= totalPages) {
                 updateFilters({ page: p.toString() });
               }
             }}

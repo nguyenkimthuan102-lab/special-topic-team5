@@ -50,6 +50,9 @@ const CLO_BAR_COLORS = [
   'bg-emerald-600',
 ];
 
+const EMPTY_API_CLOS: CloDto[] = [];
+const EMPTY_MOCK_CLOS: MockCloItem[] = [];
+
 export function AssessmentRulesPage() {
   const { courseId = '' } = useParams<{ courseId: string }>();
   const { pushToast } = useToast();
@@ -57,28 +60,29 @@ export function AssessmentRulesPage() {
   const { data: course } = useCourseQuery(courseId);
   const { data: config, isLoading: isConfigLoading } = useAssessmentConfig(courseId);
   const { mutateAsync: updateConfig, isPending: isSavingConfig } = useUpdateAssessmentConfig(courseId);
-  const { data: apiClos = [], isLoading: isClosLoading } = useClos(courseId);
+  const { data: apiClos = EMPTY_API_CLOS, isLoading: isClosLoading } = useClos(courseId);
   const { data: assessableBlocks = [] } = useAssessableBlocks(courseId);
 
   const courseTitle = course?.name || 'Khóa học';
 
-  // Active CLOs for rules (use 6 standard items from image if API is empty or default)
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
   const activeClos: MockCloItem[] = useMemo(() => {
-    if (apiClos.length >= 6) {
+    if (apiClos.length > 0) {
       return apiClos.map((c: CloDto, index: number) => {
-        const fb = DEFAULT_RULES_CLOS[index % DEFAULT_RULES_CLOS.length] ?? DEFAULT_RULES_CLOS[0]!;
+        const fb = isMock ? (DEFAULT_RULES_CLOS[index % DEFAULT_RULES_CLOS.length] ?? DEFAULT_RULES_CLOS[0]!) : undefined;
         return {
           id: c.id,
-          code: c.code || fb.code,
-          description: c.description || fb.description,
-          bloomLevelCode: c.bloomLevelCode || fb.bloomLevelCode,
-          weight: fb.weight,
-          assessmentMethod: fb.assessmentMethod,
+          code: c.code || fb?.code || `CLO${index + 1}`,
+          description: c.description || fb?.description || '',
+          bloomLevelCode: c.bloomLevelCode || fb?.bloomLevelCode || '',
+          weight: fb?.weight ?? 0,
+          assessmentMethod: fb?.assessmentMethod ?? '',
         };
       });
     }
-    return DEFAULT_RULES_CLOS;
-  }, [apiClos]);
+    return isMock ? DEFAULT_RULES_CLOS : EMPTY_MOCK_CLOS;
+  }, [apiClos, isMock]);
 
   // Section 1 States: Method & CLO weights
   const [gradingMethod, setGradingMethod] = useState<GradingMethod>('BY_CLO');
@@ -105,13 +109,15 @@ export function AssessmentRulesPage() {
   useEffect(() => {
     if (activeClos.length > 0) {
       setCloWeightsState((prev) => {
+        let changed = false;
         const next: Record<string, number> = { ...prev };
         activeClos.forEach((clo) => {
           if (next[clo.id] === undefined && next[clo.code] === undefined) {
             next[clo.code] = clo.weight;
+            changed = true;
           }
         });
-        return next;
+        return changed ? next : prev;
       });
     }
   }, [activeClos]);

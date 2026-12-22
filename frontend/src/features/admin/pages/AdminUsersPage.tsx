@@ -289,7 +289,7 @@ export function AdminUsersPage() {
                   : 'bg-[#181820] text-zinc-400 border border-zinc-800 hover:text-zinc-200'
               }`}
             >
-              Người dùng (1,234)
+              Người dùng ({userList.filter((u) => u.role !== 'ADMIN').length})
             </button>
             <button
               type="button"
@@ -301,7 +301,7 @@ export function AdminUsersPage() {
               }`}
             >
               <Shield className="w-3 h-3 text-[#f97316]" />
-              Admin (14)
+              Admin ({userList.filter((u) => u.role === 'ADMIN').length})
             </button>
           </div>
 

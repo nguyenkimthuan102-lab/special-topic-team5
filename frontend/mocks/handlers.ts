@@ -3546,6 +3546,7 @@ export const handlers = [
     const tag = (url.searchParams.get('tag') || '').trim().toLowerCase();
     const accessMode = url.searchParams.get('accessMode');
     const status = url.searchParams.get('status');
+    const ownerId = url.searchParams.get('ownerId');
     const sort = url.searchParams.get('sort') || 'RECENTLY_UPDATED';
     const page = parseInt(url.searchParams.get('page') || '1', 10);
     const pageSize = parseInt(url.searchParams.get('pageSize') || '12', 10);
@@ -3576,6 +3577,10 @@ export const handlers = [
 
     if (status) {
       items = items.filter((c) => c.status === status);
+    }
+
+    if (ownerId) {
+      items = items.filter((c) => c.owner?.id === ownerId);
     }
 
     if (sort === 'MOST_LEARNERS') {
@@ -3608,6 +3613,7 @@ export const handlers = [
     const tag = (url.searchParams.get('tag') || '').trim().toLowerCase();
     const accessMode = url.searchParams.get('accessMode');
     const status = url.searchParams.get('status');
+    const ownerId = url.searchParams.get('ownerId');
     const sort = url.searchParams.get('sort') || 'RECENTLY_UPDATED';
     const page = parseInt(url.searchParams.get('page') || '1', 10);
     const pageSize = parseInt(url.searchParams.get('pageSize') || '12', 10);
@@ -3638,6 +3644,10 @@ export const handlers = [
 
     if (status) {
       items = items.filter((c) => c.status === status);
+    }
+
+    if (ownerId) {
+      items = items.filter((c) => c.owner?.id === ownerId);
     }
 
     if (sort === 'MOST_LEARNERS') {
@@ -3691,6 +3701,105 @@ export const handlers = [
       course,
     }));
     return HttpResponse.json(top10);
+  }),
+
+  http.get('*/discovery/latest-reviews', ({ request }) => {
+    const url = new URL(request.url);
+    const limit = parseInt(url.searchParams.get('limit') || '6', 10);
+    mockCourses = getStoredCourses();
+    const eligible = mockCourses.filter((c) => !c.isDeleted && !c.isHidden && c.accessMode !== 'ONLY_ME');
+    const items = eligible.slice(0, limit).map((c, idx) => ({
+      reviewId: `rev-latest-${idx + 1}`,
+      courseId: c.id,
+      courseName: c.name,
+      courseCoverUrl: c.coverUrl ?? null,
+      reviewerUserId: `user-rev-${idx + 1}`,
+      reviewerDisplayName: `Học viên ${idx + 1}`,
+      reviewerAvatarUrl: null,
+      rating: 5,
+      commentText: `Khóa học ${c.name} rất dễ hiểu và thực tế.`,
+      createdAt: new Date(Date.now() - idx * 3600_000).toISOString(),
+    }));
+    return HttpResponse.json(items);
+  }),
+  http.get('*/api/v1/discovery/latest-reviews', ({ request }) => {
+    const url = new URL(request.url);
+    const limit = parseInt(url.searchParams.get('limit') || '6', 10);
+    mockCourses = getStoredCourses();
+    const eligible = mockCourses.filter((c) => !c.isDeleted && !c.isHidden && c.accessMode !== 'ONLY_ME');
+    const items = eligible.slice(0, limit).map((c, idx) => ({
+      reviewId: `rev-latest-${idx + 1}`,
+      courseId: c.id,
+      courseName: c.name,
+      courseCoverUrl: c.coverUrl ?? null,
+      reviewerUserId: `user-rev-${idx + 1}`,
+      reviewerDisplayName: `Học viên ${idx + 1}`,
+      reviewerAvatarUrl: null,
+      rating: 5,
+      commentText: `Khóa học ${c.name} rất dễ hiểu và thực tế.`,
+      createdAt: new Date(Date.now() - idx * 3600_000).toISOString(),
+    }));
+    return HttpResponse.json(items);
+  }),
+
+  http.get('*/discovery/recent-nominations', ({ request }) => {
+    const url = new URL(request.url);
+    const limit = parseInt(url.searchParams.get('limit') || '6', 10);
+    mockCourses = getStoredCourses();
+    const eligible = mockCourses.filter((c) => !c.isDeleted && !c.isHidden && c.accessMode !== 'ONLY_ME');
+    const items = eligible.slice(0, limit).map((c, idx) => ({
+      courseId: c.id,
+      courseName: c.name,
+      courseCoverUrl: c.coverUrl ?? null,
+      ownerUserId: c.owner?.id ?? 'owner-1',
+      ownerDisplayName: c.owner?.displayName ?? 'Tác giả',
+      nominationCount: (c as any).nominationCount ?? 10 + idx,
+      learnerCount: c.learnerCount ?? 50,
+      ratingAvg: c.ratingAvg ?? 4.8,
+      hasNominatedByViewer: Boolean(getStoredNominations()[c.id]?.hasNominated),
+      latestNominatedAt: new Date(Date.now() - idx * 1800_000).toISOString(),
+    }));
+    return HttpResponse.json(items);
+  }),
+  http.get('*/api/v1/discovery/recent-nominations', ({ request }) => {
+    const url = new URL(request.url);
+    const limit = parseInt(url.searchParams.get('limit') || '6', 10);
+    mockCourses = getStoredCourses();
+    const eligible = mockCourses.filter((c) => !c.isDeleted && !c.isHidden && c.accessMode !== 'ONLY_ME');
+    const items = eligible.slice(0, limit).map((c, idx) => ({
+      courseId: c.id,
+      courseName: c.name,
+      courseCoverUrl: c.coverUrl ?? null,
+      ownerUserId: c.owner?.id ?? 'owner-1',
+      ownerDisplayName: c.owner?.displayName ?? 'Tác giả',
+      nominationCount: (c as any).nominationCount ?? 10 + idx,
+      learnerCount: c.learnerCount ?? 50,
+      ratingAvg: c.ratingAvg ?? 4.8,
+      hasNominatedByViewer: Boolean(getStoredNominations()[c.id]?.hasNominated),
+      latestNominatedAt: new Date(Date.now() - idx * 1800_000).toISOString(),
+    }));
+    return HttpResponse.json(items);
+  }),
+
+  http.get('*/discovery/courses/:courseId/related', ({ params, request }) => {
+    const url = new URL(request.url);
+    const limit = parseInt(url.searchParams.get('limit') || '4', 10);
+    const courseId = String(params.courseId);
+    mockCourses = getStoredCourses();
+    const eligible = mockCourses.filter(
+      (c) => c.id !== courseId && !c.isDeleted && !c.isHidden && c.accessMode !== 'ONLY_ME'
+    );
+    return HttpResponse.json(eligible.slice(0, limit));
+  }),
+  http.get('*/api/v1/discovery/courses/:courseId/related', ({ params, request }) => {
+    const url = new URL(request.url);
+    const limit = parseInt(url.searchParams.get('limit') || '4', 10);
+    const courseId = String(params.courseId);
+    mockCourses = getStoredCourses();
+    const eligible = mockCourses.filter(
+      (c) => c.id !== courseId && !c.isDeleted && !c.isHidden && c.accessMode !== 'ONLY_ME'
+    );
+    return HttpResponse.json(eligible.slice(0, limit));
   }),
 
   http.get('*/courses/:courseId/ranking', ({ params }) => {

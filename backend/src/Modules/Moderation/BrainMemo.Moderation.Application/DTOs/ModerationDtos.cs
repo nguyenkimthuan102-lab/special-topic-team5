@@ -93,7 +93,14 @@ public sealed record ModerationDashboardDto(
     int PendingReports,
     int PendingCourseReviews,
     IReadOnlyList<object> LockedUsers,
-    IReadOnlyList<object> HiddenCourses);
+    IReadOnlyList<object> HiddenCourses,
+    int PendingReportsCount = 0,
+    int PendingAiFlagsCount = 0,
+    int PendingCourseReviewsCount = 0,
+    int ActiveSanctionsCount = 0,
+    int LockedUsersCount = 0,
+    int HiddenCoursesCount = 0,
+    IReadOnlyList<AuditLogDto>? RecentAuditLogs = null);
 
 public sealed record RejectCoursePublishRequest(string Reason);
 

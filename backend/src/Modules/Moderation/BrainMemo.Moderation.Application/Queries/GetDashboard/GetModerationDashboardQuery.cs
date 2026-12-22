@@ -29,6 +29,10 @@ public sealed class GetModerationDashboardQueryHandler(
             }
         }
 
-        return Result.Success(stats with { PendingCourseReviews = pendingReviews });
+        return Result.Success(stats with
+        {
+            PendingCourseReviews = pendingReviews,
+            PendingCourseReviewsCount = pendingReviews,
+        });
     }
 }

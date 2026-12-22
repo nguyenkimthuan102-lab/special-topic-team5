@@ -9,7 +9,17 @@ public interface IAssessmentContract
     Result<IReadOnlyList<QuestionUsageDto>> GetQuestionUsageStats(IReadOnlyList<Guid> questionIds);
     Result<GradebookDto> GetStudentGradebook(Guid userId, Guid courseId);
     Result<IReadOnlyList<CloStatDto>> GetCloAttainmentStats(Guid courseId);
+    Result<IReadOnlyList<LatestReviewSummaryDto>> GetLatestCourseReviews(int limit) =>
+        Result.Success<IReadOnlyList<LatestReviewSummaryDto>>([]);
 }
+
+public sealed record LatestReviewSummaryDto(
+    Guid ReviewId,
+    Guid CourseId,
+    Guid UserId,
+    int Rating,
+    string? CommentText,
+    DateTimeOffset CreatedAt);
 
 public sealed record GradeQuizAttemptResult(
     decimal TotalScore,

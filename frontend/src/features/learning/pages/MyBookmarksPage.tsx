@@ -124,6 +124,11 @@ export function MyBookmarksPage() {
     rawBookmarks.length > 0 ? (rawBookmarks as EnrichedBookmark[]) : isMock ? FALLBACK_BOOKMARKS : []
   ).filter((b) => !removedIds.includes(b.courseId));
 
+  const pageSize = 20;
+  const totalPages = Math.max(1, Math.ceil(bookmarks.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedBookmarks = bookmarks.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   const handleRemoveBookmark = async (courseId: string, courseName: string) => {
     try {
       setRemovedIds((prev) => [...prev, courseId]);
@@ -191,21 +196,26 @@ export function MyBookmarksPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {bookmarks.map((bm, index) => {
-            const fallback = FALLBACK_BOOKMARKS[index % FALLBACK_BOOKMARKS.length] ?? FALLBACK_BOOKMARKS[0]!;
-            const tag = bm.tag || fallback.tag || 'Lập trình';
-            const totalLessons = bm.totalLessons || fallback.totalLessons || 20;
-            const completedLessons = bm.completedLessons || fallback.completedLessons || 8;
-            const progressPercent = bm.progressPercent ?? fallback.progressPercent ?? 45;
-            const statusText = bm.statusText || fallback.statusText || 'Đã hoàn thành';
-            const isNearCompleted = progressPercent >= 80;
+          {pagedBookmarks.map((bm) => {
+            const tag = bm.tag || 'Đã lưu';
+            const totalLessons = bm.totalLessons;
+            const completedLessons = bm.completedLessons;
+            const progressPercent = bm.progressPercent;
+            const statusText =
+              bm.statusText ||
+              (typeof progressPercent === 'number'
+                ? progressPercent >= 100
+                  ? 'Đã hoàn thành'
+                  : 'Đang học'
+                : '');
+            const isNearCompleted = (progressPercent ?? 0) >= 80;
 
             return (
               <article
                 key={`${bm.courseId}-${bm.chapterId}`}
                 className="group flex flex-col md:flex-row md:items-center justify-between gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs transition-all hover:border-brand-orange/40 hover:shadow-md"
               >
-                {/* Left: Cover Thumbnail (Mặc định) */}
+                {/* Left: Cover Thumbnail */}
                 <div className="relative aspect-[16/9] w-full md:w-64 shrink-0 overflow-hidden rounded-xl border border-border bg-muted">
                   <img
                     src={bm.coverImage || defaultCourseCover}
@@ -222,9 +232,11 @@ export function MyBookmarksPage() {
                   </span>
 
                   {/* Bottom-right lesson count badge */}
-                  <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/75 backdrop-blur-xs px-2 py-0.5 text-[10px] font-medium text-white/90">
-                    {totalLessons} bài
-                  </span>
+                  {typeof totalLessons === 'number' && (
+                    <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/75 backdrop-blur-xs px-2 py-0.5 text-[10px] font-medium text-white/90">
+                      {totalLessons} bài
+                    </span>
+                  )}
                 </div>
 
                 {/* Center: Course & Chapter Info */}
@@ -246,35 +258,43 @@ export function MyBookmarksPage() {
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                     <span>{formatRelativeTime(bm.updatedAt)}</span>
-                    <span>•</span>
-                    <span>Tiến độ bài học: {completedLessons}/{totalLessons} bài</span>
+                    {typeof completedLessons === 'number' && typeof totalLessons === 'number' && (
+                      <>
+                        <span>•</span>
+                        <span>Tiến độ bài học: {completedLessons}/{totalLessons} bài</span>
+                      </>
+                    )}
                   </div>
 
                   {/* Progress Bar Line */}
-                  <div className="flex items-center gap-3 pt-1 max-w-lg">
-                    <span
-                      className={`text-xs font-semibold shrink-0 ${
-                        isNearCompleted ? 'text-emerald-500 dark:text-emerald-400' : 'text-muted-foreground'
-                      }`}
-                    >
-                      {statusText}
-                    </span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          isNearCompleted ? 'bg-emerald-500' : 'bg-brand-orange'
+                  {typeof progressPercent === 'number' && (
+                    <div className="flex items-center gap-3 pt-1 max-w-lg">
+                      {statusText && (
+                        <span
+                          className={`text-xs font-semibold shrink-0 ${
+                            isNearCompleted ? 'text-emerald-500 dark:text-emerald-400' : 'text-muted-foreground'
+                          }`}
+                        >
+                          {statusText}
+                        </span>
+                      )}
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            isNearCompleted ? 'bg-emerald-500' : 'bg-brand-orange'
+                          }`}
+                          style={{ width: `${progressPercent}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`text-xs font-bold shrink-0 ${
+                          isNearCompleted ? 'text-emerald-500 dark:text-emerald-400' : 'text-muted-foreground'
                         }`}
-                        style={{ width: `${progressPercent}%` }}
-                      />
+                      >
+                        {progressPercent}%
+                      </span>
                     </div>
-                    <span
-                      className={`text-xs font-bold shrink-0 ${
-                        isNearCompleted ? 'text-emerald-500 dark:text-emerald-400' : 'text-muted-foreground'
-                      }`}
-                    >
-                      {progressPercent}%
-                    </span>
-                  </div>
+                  )}
                 </div>
 
                 {/* Right: Actions */}
@@ -307,12 +327,14 @@ export function MyBookmarksPage() {
       {/* Pagination Footer */}
       {!isLoading && !isError && bookmarks.length > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border/60 text-xs text-muted-foreground">
-          <span>Trang 1 / 3 [Hiển thị 6 trên 14 khóa học]</span>
+          <span>
+            Trang {safePage} / {totalPages} [Hiển thị {pagedBookmarks.length} trên {bookmarks.length} khóa học]
+          </span>
 
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
-              disabled={currentPage === 1}
+              disabled={safePage === 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               className="flex items-center gap-1 rounded-full px-3 py-1 font-medium hover:text-foreground disabled:opacity-40"
             >
@@ -320,13 +342,13 @@ export function MyBookmarksPage() {
               <span>Trước</span>
             </button>
 
-            {[1, 2, 3].map((page) => (
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
               <button
                 key={page}
                 type="button"
                 onClick={() => setCurrentPage(page)}
                 className={`flex h-7 w-7 items-center justify-center rounded-full font-bold text-xs transition-colors ${
-                  currentPage === page
+                  safePage === page
                     ? 'bg-brand-orange text-white shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
@@ -337,8 +359,8 @@ export function MyBookmarksPage() {
 
             <button
               type="button"
-              disabled={currentPage === 3}
-              onClick={() => setCurrentPage((p) => Math.min(3, p + 1))}
+              disabled={safePage === totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               className="flex items-center gap-1 rounded-full px-3 py-1 font-medium hover:text-foreground disabled:opacity-40"
             >
               <span>Sau</span>
