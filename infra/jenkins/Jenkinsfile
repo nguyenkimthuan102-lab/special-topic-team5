@@ -157,7 +157,7 @@ pipeline {
             sh '''
               set -eu
               corepack pnpm --filter frontend typecheck
-              corepack pnpm --filter frontend test
+              corepack pnpm --filter frontend test -- --maxWorkers=2
               corepack pnpm --filter frontend build
             '''
           }

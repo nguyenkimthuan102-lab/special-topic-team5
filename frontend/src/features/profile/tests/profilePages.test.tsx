@@ -117,9 +117,12 @@ describe('Profile Pages (SCR-PRF-01 & SCR-PRF-02)', () => {
       const submitBtn = screen.getByRole('button', { name: /Lưu thay đổi/i });
       await user.click(submitBtn);
 
-      await waitFor(() => {
-        expect(screen.getByText('Họ và tên hiển thị không được để trống')).toBeInTheDocument();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('Họ và tên hiển thị không được để trống')).toBeInTheDocument();
+        },
+        { timeout: 3000 }
+      );
     });
   });
 });

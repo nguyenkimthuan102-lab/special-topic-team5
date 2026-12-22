@@ -32,7 +32,7 @@ describe('SCR-NTF-01: Notification Suite', () => {
     renderAppAt('/notifications');
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Thông báo/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: /^Thông báo$/i })).toBeInTheDocument();
     });
 
     expect(screen.getByRole('button', { name: /^Tất cả$/i })).toBeInTheDocument();
