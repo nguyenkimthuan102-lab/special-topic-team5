@@ -85,7 +85,7 @@ internal sealed class NotificationItemConfiguration : IEntityTypeConfiguration<N
         builder.HasIndex(x => x.AnnouncementId)
             .HasDatabaseName("ix_ntf_notification_announcement");
 
-        builder.HasOne<Announcement>()
+        builder.HasOne(x => x.Announcement)
             .WithMany()
             .HasForeignKey(x => x.AnnouncementId)
             .HasConstraintName("fk_ntf_notification_announcement")
