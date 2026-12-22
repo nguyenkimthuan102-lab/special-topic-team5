@@ -387,7 +387,7 @@ pipeline {
               if command -v curl >/dev/null 2>&1; then
                 CHECK_URL="${STAGING_URL}"
                 if ! curl -fsS "${CHECK_URL}/nginx-health" >/dev/null 2>&1; then
-                  DOCKER_HOST_URL="$(echo "${STAGING_URL}" | sed -E 's#127\.0\.0\.1|localhost#host.docker.internal#')"
+                  DOCKER_HOST_URL="$(echo "${STAGING_URL}" | sed -E 's#127[.]0[.]0[.]1|localhost#host.docker.internal#')"
                   if curl -fsS "${DOCKER_HOST_URL}/nginx-health" >/dev/null 2>&1; then
                     CHECK_URL="${DOCKER_HOST_URL}"
                   fi
