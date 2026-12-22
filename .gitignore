@@ -9,6 +9,11 @@
 !.env.example
 !infra/env/.env.example
 
+# Environment-specific ASP.NET Core secrets
+appsettings.Staging.json
+appsettings.Production.json
+*.secrets.json
+
 # User-specific files
 *.rsuser
 *.suo

@@ -24,6 +24,16 @@ pipeline {
       defaultValue: false,
       description: 'Fail pipeline if Docker daemon is unavailable on the Jenkins agent'
     )
+    choice(
+      name: 'DEPLOY_ENV',
+      choices: ['none', 'dev', 'staging', 'prod'],
+      description: 'Target environment to deploy via Docker Compose after CI passes (none = CI only)'
+    )
+    string(
+      name: 'SECRETS_DIR',
+      defaultValue: 'D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets',
+      description: 'Directory containing .env.{dev,staging,production} and appsettings.*.json'
+    )
   }
 
   environment {
@@ -160,6 +170,11 @@ pipeline {
       steps {
         sh '''
           set -eu
+          if [ ! -d ai-service/app ]; then
+            echo "ai-service/app directory not found; skipping Python verification."
+            exit 0
+          fi
+
           if command -v python3 >/dev/null 2>&1; then
             PYTHON_BIN=python3
           elif command -v python >/dev/null 2>&1; then
@@ -193,7 +208,8 @@ pipeline {
         sh '''
           set -eu
           docker compose -f infra/docker-compose.dev.yml config --quiet
-          docker compose --env-file infra/env/.env.example -f infra/docker-compose.yml config --quiet
+          docker compose --env-file infra/env/.env.example -f infra/docker-compose.yml -f infra/docker-compose.staging.yml config --quiet
+          docker compose --env-file infra/env/.env.example -f infra/docker-compose.prod.yml config --quiet
           docker run --rm -i nginx:1.27-alpine sh -c 'cat > /etc/nginx/nginx.conf && nginx -t' < infra/nginx/nginx.conf
 
           docker build -f backend/Dockerfile -t "brainmemo-webapi:${IMAGE_TAG}" backend
@@ -201,8 +217,59 @@ pipeline {
             --build-arg VITE_API_BASE_URL=/api/v1 \
             --build-arg VITE_USE_MOCK=false \
             -t "brainmemo-frontend:${IMAGE_TAG}" .
-          docker build -f ai-service/Dockerfile -t "brainmemo-ai-service:${IMAGE_TAG}" ai-service
+
+          if [ -f ai-service/Dockerfile ]; then
+            docker build -f ai-service/Dockerfile -t "brainmemo-ai-service:${IMAGE_TAG}" ai-service
+          else
+            echo "ai-service/Dockerfile not found; skipping ai-service Docker build."
+          fi
         '''
+      }
+    }
+
+    stage('Deploy') {
+      when {
+        expression { return params.DEPLOY_ENV != 'none' && env.DOCKER_AVAILABLE == 'true' }
+      }
+      steps {
+        script {
+          withEnv(["DEPLOY_ENV=${params.DEPLOY_ENV}", "SECRETS_DIR=${params.SECRETS_DIR}"]) {
+            sh '''
+              set -eu
+              case "${DEPLOY_ENV}" in
+                dev)
+                  export COMPOSE_PROJECT_NAME="brainmemo"
+                  ENV_FILE="${SECRETS_DIR}/.env.dev"
+                  [ -f "${ENV_FILE}" ] || ENV_FILE=".env"
+                  COMPOSE_ARGS="-f infra/docker-compose.dev.yml"
+                  ;;
+                staging)
+                  export COMPOSE_PROJECT_NAME="brainmemo-staging"
+                  ENV_FILE="${SECRETS_DIR}/.env.staging"
+                  [ -f "${ENV_FILE}" ] || ENV_FILE=".env.staging"
+                  COMPOSE_ARGS="-f infra/docker-compose.yml -f infra/docker-compose.staging.yml"
+                  ;;
+                prod)
+                  export COMPOSE_PROJECT_NAME="brainmemo-prod"
+                  ENV_FILE="${SECRETS_DIR}/.env.production"
+                  [ -f "${ENV_FILE}" ] || ENV_FILE=".env.production"
+                  COMPOSE_ARGS="-f infra/docker-compose.prod.yml"
+                  ;;
+                *)
+                  echo "Unsupported DEPLOY_ENV: ${DEPLOY_ENV}"
+                  exit 1
+                  ;;
+              esac
+
+              if [ ! -f "${ENV_FILE}" ]; then
+                echo "Missing env file '${ENV_FILE}' inside Jenkins agent. Mount BrainMemo-Secrets into the Jenkins container or set SECRETS_DIR."
+                exit 1
+              fi
+
+              docker compose --env-file "${ENV_FILE}" ${COMPOSE_ARGS} up -d --build
+            '''
+          }
+        }
       }
     }
   }

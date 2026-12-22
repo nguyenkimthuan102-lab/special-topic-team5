@@ -1,0 +1,34 @@
+name: ${COMPOSE_PROJECT_NAME:-brainmemo-staging}
+
+services:
+  mysql:
+    env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.staging
+        required: false
+      - path: ../.env.staging
+        required: false
+
+  minio:
+    env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.staging
+        required: false
+      - path: ../.env.staging
+        required: false
+
+  minio-init:
+    env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.staging
+        required: false
+      - path: ../.env.staging
+        required: false
+
+  webapi:
+    env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.staging
+        required: false
+      - path: ../.env.staging
+        required: false
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+    volumes:
+      - ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/appsettings.Staging.json:/app/appsettings.Staging.json:ro

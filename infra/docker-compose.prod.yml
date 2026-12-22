@@ -5,6 +5,8 @@ services:
     image: mysql:8.0
     restart: always
     env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.production
+        required: false
       - path: ../.env.production
         required: false
       - path: ../.env
@@ -38,6 +40,8 @@ services:
     image: pgsty/silo:latest
     restart: always
     env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.production
+        required: false
       - path: ../.env.production
         required: false
       - path: ../.env
@@ -64,6 +68,8 @@ services:
       minio:
         condition: service_healthy
     env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.production
+        required: false
       - path: ../.env.production
         required: false
       - path: ../.env
@@ -101,6 +107,8 @@ services:
       minio:
         condition: service_healthy
     env_file:
+      - path: ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/.env.production
+        required: false
       - path: ../.env.production
         required: false
       - path: ../.env
@@ -108,32 +116,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
-      ConnectionStrings__Default: "Server=mysql;Port=3306;Database=${MYSQL_DATABASE:-brainmemo_lms};User=${MYSQL_USER:-brainmemo};Password=${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env.production};SslMode=${MYSQL_SSL_MODE:-None};AllowPublicKeyRetrieval=True;"
-      Jwt__Issuer: ${Jwt__Issuer:-brainmemo-api}
-      Jwt__Audience: ${Jwt__Audience:-brainmemo-web}
-      Jwt__SigningKey: ${Jwt__SigningKey:?Set Jwt__SigningKey (at least 32 chars) in .env.production}
-      Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:-30}
-      Jwt__RefreshTokenDays: ${Jwt__RefreshTokenDays:-14}
-      S3__Endpoint: ${S3__Endpoint:-http://minio:9000}
-      S3__AccessKey: ${S3__AccessKey:?Set S3__AccessKey in .env.production}
-      S3__SecretKey: ${S3__SecretKey:?Set S3__SecretKey in .env.production}
-      S3__Bucket: ${S3__Bucket:-brainmemo-media}
-      S3__Region: ${S3__Region:-auto}
-      S3__ForcePathStyle: ${S3__ForcePathStyle:-true}
-      Smtp__Host: ${Smtp__Host:-smtp.gmail.com}
-      Smtp__Port: ${Smtp__Port:-587}
-      Smtp__UseSsl: ${Smtp__UseSsl:-true}
-      Smtp__From: ${Smtp__From:-noreply@brainmemo.vn}
-      Smtp__FromName: ${Smtp__FromName:-BrainMemo LMS}
-      Smtp__Username: ${Smtp__Username:-}
-      Smtp__Password: ${Smtp__Password:-}
-      GoogleAuth__ClientId: ${GoogleAuth__ClientId:-}
-      GoogleAuth__ClientSecret: ${GoogleAuth__ClientSecret:-}
-      Llm__Provider: ${Llm__Provider:-gemini}
-      Llm__ApiKey: ${Llm__ApiKey:-}
-      Llm__Model: ${Llm__Model:-gemini-2.5-flash}
-      Cors__AllowedOrigins: ${Cors__AllowedOrigins:-https://brainmemo.vn}
-      Swagger__Enabled: "false"
+    volumes:
+      - ${SECRETS_DIR:-D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets}/appsettings.Production.json:/app/appsettings.Production.json:ro
     networks:
       - brainmemo_prod_net
     healthcheck:
