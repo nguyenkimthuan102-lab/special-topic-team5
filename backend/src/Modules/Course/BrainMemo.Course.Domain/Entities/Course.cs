@@ -58,7 +58,14 @@ public sealed class Course : AggregateRoot
     public bool IsHidden => HiddenAt.HasValue;
     public bool IsDeleted => DeletedAt.HasValue;
 
-    public bool IsEligible() => !IsDeleted && !IsHidden && AccessMode == CourseAccessMode.Public;
+    /// <summary>
+    /// Discovery eligibility per spec (§3.2.2, §3.6.1): PUBLIC and PRIVATE courses appear in Discovery
+    /// (PRIVATE shows basic metadata only); ONLY_ME, hidden, and soft-deleted courses are excluded.
+    /// </summary>
+    public bool IsEligible() =>
+        !IsDeleted
+        && !IsHidden
+        && (AccessMode == CourseAccessMode.Public || AccessMode == CourseAccessMode.Private);
 
     public static Result<Course> Create(
         Guid id,

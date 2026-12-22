@@ -13,6 +13,7 @@ using BrainMemo.Course.Contracts.Events;
 using BrainMemo.Course.Domain.Entities;
 using BrainMemo.Course.Domain.Enums;
 using BrainMemo.Course.Infrastructure.Contracts;
+using BrainMemo.Course.Infrastructure.Persistence;
 using BrainMemo.Identity.Contracts;
 using BrainMemo.Profile.Contracts;
 using BrainMemo.Profile.Contracts.Dtos;
@@ -20,6 +21,7 @@ using BrainMemo.SharedKernel.Events;
 using BrainMemo.SharedKernel.Pagination;
 using BrainMemo.SharedKernel.Results;
 using BrainMemo.SharedKernel.Time;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using CourseEntity = BrainMemo.Course.Domain.Entities.Course;
 using CourseStatus = BrainMemo.Course.Domain.Enums.CourseStatus;
@@ -36,8 +38,8 @@ public sealed class CourseApplicationTests
     #region D18 Acceptance Criteria Tests
 
     [Theory]
-    [InlineData(CourseAccessMode.Private, false, false)]
     [InlineData(CourseAccessMode.OnlyMe, false, false)]
+    [InlineData(CourseAccessMode.OnlyMe, false, true)]  // Deleted OnlyMe
     [InlineData(CourseAccessMode.Public, true, false)]  // Hidden
     [InlineData(CourseAccessMode.Public, false, true)]  // Deleted
     [InlineData(CourseAccessMode.Private, true, false)] // Hidden
@@ -85,16 +87,20 @@ public sealed class CourseApplicationTests
         Assert.Null(@event.OwnerUserId);
     }
 
-    [Fact]
-    public void CourseEventFactory_WhenCourseEligible_PayloadMustContainFullSnapshot()
+    [Theory]
+    [InlineData(CourseAccessMode.Public, "PUBLIC")]
+    [InlineData(CourseAccessMode.Private, "PRIVATE")]
+    public void CourseEventFactory_WhenCourseEligible_PayloadMustContainFullSnapshot(
+        CourseAccessMode accessMode,
+        string expectedAccessMode)
     {
         Result<CourseEntity> result = CourseEntity.Create(
             Guid.NewGuid(),
             OwnerId,
-            "Khóa học công khai mẫu",
-            "Mô tả công khai",
+            "Khóa học hợp lệ Discovery",
+            "Mô tả khóa học",
             "courses/cover.png",
-            CourseAccessMode.Public,
+            accessMode,
             CourseStatus.Updating,
             ["react", "dotnet"],
             Now);
@@ -107,12 +113,70 @@ public sealed class CourseApplicationTests
         Assert.True(@event.Eligible);
         Assert.Equal(course.Id, @event.CourseId);
         Assert.Equal(course.Revision, @event.Revision);
-        Assert.Equal("Khóa học công khai mẫu", @event.Name);
-        Assert.Equal("Mô tả công khai", @event.Description);
-        Assert.Equal("PUBLIC", @event.AccessMode);
+        Assert.Equal("Khóa học hợp lệ Discovery", @event.Name);
+        Assert.Equal("Mô tả khóa học", @event.Description);
+        Assert.Equal(expectedAccessMode, @event.AccessMode);
         Assert.Equal("UPDATING", @event.Status);
         Assert.Equal(2, @event.Tags?.Count);
         Assert.Equal(OwnerId, @event.OwnerUserId);
+    }
+
+    [Fact]
+    public async Task CourseRepository_ListCourseSnapshotsAsync_ReturnsPublicAndPrivateAndExcludesOnlyMeHiddenDeleted()
+    {
+        DbContextOptions<CourseDbContext> options = new DbContextOptionsBuilder<CourseDbContext>()
+            .UseInMemoryDatabase($"course-snapshots-{Guid.NewGuid():N}")
+            .Options;
+
+        await using CourseDbContext db = new(options);
+        CourseRepository repo = new(db);
+
+        CourseEntity publicCourse = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "Public Course", "Desc Public", null,
+            CourseAccessMode.Public, CourseStatus.Updating, ["dotnet"], Now).Value;
+
+        CourseEntity privateCourse = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "Private Course", "Desc Private", null,
+            CourseAccessMode.Private, CourseStatus.Completed, ["private-tag"], Now).Value;
+
+        CourseEntity onlyMeCourse = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "OnlyMe Course", "Secret", null,
+            CourseAccessMode.OnlyMe, CourseStatus.Updating, ["secret"], Now).Value;
+
+        CourseEntity hiddenPublic = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "Hidden Public", "Hidden", null,
+            CourseAccessMode.Public, CourseStatus.Updating, ["hidden"], Now).Value;
+        hiddenPublic.Hide(Guid.NewGuid(), Now);
+
+        CourseEntity hiddenPrivate = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "Hidden Private", "Hidden", null,
+            CourseAccessMode.Private, CourseStatus.Updating, ["hidden"], Now).Value;
+        hiddenPrivate.Hide(Guid.NewGuid(), Now);
+
+        CourseEntity deletedPublic = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "Deleted Public", "Deleted", null,
+            CourseAccessMode.Public, CourseStatus.Updating, ["deleted"], Now).Value;
+        deletedPublic.SoftDelete(Now);
+
+        CourseEntity deletedPrivate = CourseEntity.Create(
+            Guid.NewGuid(), OwnerId, "Deleted Private", "Deleted", null,
+            CourseAccessMode.Private, CourseStatus.Updating, ["deleted"], Now).Value;
+        deletedPrivate.SoftDelete(Now);
+
+        db.Courses.AddRange(
+            publicCourse, privateCourse, onlyMeCourse,
+            hiddenPublic, hiddenPrivate, deletedPublic, deletedPrivate);
+        await db.SaveChangesAsync();
+
+        Page<CourseSnapshotDto> page = await repo.ListCourseSnapshotsAsync(afterId: null, limit: 50);
+
+        Assert.False(page.HasMore);
+        Assert.Equal(2, page.Items.Count);
+        Assert.Contains(page.Items, s => s.Id == publicCourse.Id && s.AccessMode == "PUBLIC" && s.Tags.SequenceEqual(["dotnet"]));
+        Assert.Contains(page.Items, s => s.Id == privateCourse.Id && s.AccessMode == "PRIVATE" && s.Tags.SequenceEqual(["private-tag"]));
+        Assert.DoesNotContain(page.Items, s => s.Id == onlyMeCourse.Id);
+        Assert.DoesNotContain(page.Items, s => s.Id == hiddenPublic.Id || s.Id == hiddenPrivate.Id);
+        Assert.DoesNotContain(page.Items, s => s.Id == deletedPublic.Id || s.Id == deletedPrivate.Id);
     }
 
     #endregion

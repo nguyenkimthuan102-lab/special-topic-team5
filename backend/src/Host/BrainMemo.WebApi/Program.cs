@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 using BrainMemo.BuildingBlocks.Infrastructure.Ai;
 using BrainMemo.BuildingBlocks.Infrastructure.Outbox;
 using BrainMemo.BuildingBlocks.Infrastructure.Storage;
+using BrainMemo.Discovery.Contracts;
+using BrainMemo.Discovery.Contracts.Dtos;
 using BrainMemo.SharedKernel.Results;
 using BrainMemo.SharedKernel.Time;
 using BrainMemo.WebApi.Errors;
@@ -85,6 +87,24 @@ builder.Services.AddOutboxDispatcher(builder.Configuration);
 builder.Services.AddS3FileStorage(builder.Configuration);
 
 WebApplication app = builder.Build();
+
+if (args.Any(static arg => string.Equals(arg, "--rebuild-discovery", StringComparison.OrdinalIgnoreCase)))
+{
+    using IServiceScope cliScope = app.Services.CreateScope();
+    IDiscoveryRebuildService rebuildService = cliScope.ServiceProvider.GetRequiredService<IDiscoveryRebuildService>();
+    Result<DiscoveryRebuildReportDto> rebuildResult = await rebuildService.RebuildAsync().ConfigureAwait(false);
+
+    if (rebuildResult.IsFailure)
+    {
+        Console.Error.WriteLine($"Discovery rebuild failed: {rebuildResult.Error.Code} - {rebuildResult.Error.Message}");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    Console.WriteLine(JsonSerializer.Serialize(rebuildResult.Value));
+    Environment.ExitCode = 0;
+    return;
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages(async statusCodeContext =>

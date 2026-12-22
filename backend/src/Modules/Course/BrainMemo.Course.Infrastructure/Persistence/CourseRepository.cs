@@ -376,7 +376,9 @@ public sealed class CourseRepository(CourseDbContext dbContext) : ICourseReposit
     {
         IQueryable<CourseEntity> query = dbContext.Courses
             .Include(c => c.Tags)
-            .Where(c => c.DeletedAt == null && c.HiddenAt == null && c.AccessMode == CourseAccessMode.Public)
+            .Where(c => c.DeletedAt == null
+                && c.HiddenAt == null
+                && (c.AccessMode == CourseAccessMode.Public || c.AccessMode == CourseAccessMode.Private))
             .OrderBy(c => c.Id);
 
         if (afterId.HasValue)
