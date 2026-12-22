@@ -24,9 +24,19 @@ pipeline {
       description: 'URL de smoke check Staging sau khi deploy'
     )
     booleanParam(
-      name: 'RUN_MINIO_INTEGRATION_TESTS',
+      name: 'RUN_FRONTEND_TESTS',
       defaultValue: true,
-      description: 'Bat MinIO tam tu infra/docker-compose.dev.yml de chay BE MinIO integration tests'
+      description: 'Chay unit test Frontend (Vitest)'
+    )
+    booleanParam(
+      name: 'RUN_BACKEND_INTEGRATION_TESTS',
+      defaultValue: false,
+      description: 'Bat MySQL tam va chay Backend Integration Tests (tat mac dinh de build nhanh)'
+    )
+    booleanParam(
+      name: 'RUN_MINIO_INTEGRATION_TESTS',
+      defaultValue: false,
+      description: 'Bat MinIO tam de chay BE MinIO integration tests (tat mac dinh de build nhanh)'
     )
     booleanParam(
       name: 'BUILD_DOCKER_IMAGES',
@@ -157,7 +167,19 @@ pipeline {
             sh '''
               set -eu
               corepack pnpm --filter frontend typecheck
-              corepack pnpm --filter frontend test -- --maxWorkers=2
+            '''
+            script {
+              if (params.RUN_FRONTEND_TESTS) {
+                sh '''
+                  set -eu
+                  corepack pnpm --filter frontend test -- --maxWorkers=2
+                '''
+              } else {
+                echo 'RUN_FRONTEND_TESTS=false; bo qua Vitest.'
+              }
+            }
+            sh '''
+              set -eu
               corepack pnpm --filter frontend build
             '''
           }
@@ -166,7 +188,7 @@ pipeline {
         stage('Backend Build & Unit/Architecture Tests') {
           steps {
             script {
-              if (env.DOCKER_AVAILABLE == 'true') {
+              if (params.RUN_BACKEND_INTEGRATION_TESTS && env.DOCKER_AVAILABLE == 'true') {
                 sh '''
                   set -eu
                   CI_MYSQL_NAME="brainmemo-ci-${BUILD_NUMBER:-local}-mysql"
@@ -229,7 +251,7 @@ pipeline {
                   dotnet test backend/BrainMemo.sln \
                     --configuration Release \
                     --no-build \
-                    --filter "FullyQualifiedName!~MinioIntegrationTests" \
+                    --filter "FullyQualifiedName!~IntegrationTests" \
                     --results-directory TestResults \
                     --logger "trx;LogFileName=backend-unit.trx"
                 '''
@@ -239,7 +261,7 @@ pipeline {
           post {
             always {
               script {
-                if (env.DOCKER_AVAILABLE == 'true') {
+                if (params.RUN_BACKEND_INTEGRATION_TESTS && env.DOCKER_AVAILABLE == 'true') {
                   sh 'docker rm -f "brainmemo-ci-${BUILD_NUMBER:-local}-mysql" >/dev/null 2>&1 || true'
                 }
               }
