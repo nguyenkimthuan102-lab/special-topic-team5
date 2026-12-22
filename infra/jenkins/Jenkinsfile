@@ -165,17 +165,62 @@ pipeline {
 
         stage('Backend Build & Unit/Architecture Tests') {
           steps {
-            sh '''
-              set -eu
-              dotnet restore backend/BrainMemo.sln
-              dotnet build backend/BrainMemo.sln --configuration Release --no-restore
-              dotnet test backend/BrainMemo.sln \
-                --configuration Release \
-                --no-build \
-                --filter "FullyQualifiedName!~MinioIntegrationTests" \
-                --results-directory TestResults \
-                --logger "trx;LogFileName=backend-unit.trx"
-            '''
+            script {
+              if (env.DOCKER_AVAILABLE == 'true') {
+                sh '''
+                  set -eu
+                  docker compose -f infra/docker-compose.dev.yml up -d --wait mysql
+
+                  MYSQL_HOST="127.0.0.1"
+                  MYSQL_TARGET_PORT="${MYSQL_PORT:-3307}"
+                  if ! bash -c "timeout 2 bash -c 'cat </dev/null >/dev/tcp/127.0.0.1/${MYSQL_TARGET_PORT}'" 2>/dev/null; then
+                    if bash -c "timeout 2 bash -c 'cat </dev/null >/dev/tcp/host.docker.internal/${MYSQL_TARGET_PORT}'" 2>/dev/null; then
+                      MYSQL_HOST="host.docker.internal"
+                    else
+                      MYSQL_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q mysql)"
+                      MYSQL_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MYSQL_CID}" 2>/dev/null || true)"
+                      if [ -n "${MYSQL_IP}" ]; then
+                        MYSQL_HOST="${MYSQL_IP}"
+                        MYSQL_TARGET_PORT="3306"
+                      fi
+                    fi
+                  fi
+
+                  export BRAINMEMO_TEST_MYSQL_CONNECTION="Server=${MYSQL_HOST};Port=${MYSQL_TARGET_PORT};User ID=root;Password=${MYSQL_ROOT_PASSWORD:-brainmemo_root_dev_pw};SslMode=None;AllowPublicKeyRetrieval=True;AllowUserVariables=True;"
+                  echo "Using BRAINMEMO_TEST_MYSQL_CONNECTION -> ${MYSQL_HOST}:${MYSQL_TARGET_PORT}"
+
+                  dotnet restore backend/BrainMemo.sln
+                  dotnet build backend/BrainMemo.sln --configuration Release --no-restore
+                  dotnet test backend/BrainMemo.sln \
+                    --configuration Release \
+                    --no-build \
+                    --filter "FullyQualifiedName!~MinioIntegrationTests" \
+                    --results-directory TestResults \
+                    --logger "trx;LogFileName=backend-unit.trx"
+                '''
+              } else {
+                sh '''
+                  set -eu
+                  dotnet restore backend/BrainMemo.sln
+                  dotnet build backend/BrainMemo.sln --configuration Release --no-restore
+                  dotnet test backend/BrainMemo.sln \
+                    --configuration Release \
+                    --no-build \
+                    --filter "FullyQualifiedName!~MinioIntegrationTests" \
+                    --results-directory TestResults \
+                    --logger "trx;LogFileName=backend-unit.trx"
+                '''
+              }
+            }
+          }
+          post {
+            always {
+              script {
+                if (env.DOCKER_AVAILABLE == 'true') {
+                  sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans || true'
+                }
+              }
+            }
           }
         }
 
@@ -191,10 +236,14 @@ pipeline {
 
               S3_ENDPOINT="http://127.0.0.1:${MINIO_API_PORT:-9000}"
               if command -v curl >/dev/null 2>&1 && ! curl -fsS "${S3_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then
-                MINIO_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q minio)"
-                MINIO_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MINIO_CID}" 2>/dev/null || true)"
-                if [ -n "${MINIO_IP}" ]; then
-                  S3_ENDPOINT="http://${MINIO_IP}:9000"
+                if curl -fsS "http://host.docker.internal:${MINIO_API_PORT:-9000}/minio/health/live" >/dev/null 2>&1; then
+                  S3_ENDPOINT="http://host.docker.internal:${MINIO_API_PORT:-9000}"
+                else
+                  MINIO_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q minio)"
+                  MINIO_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MINIO_CID}" 2>/dev/null || true)"
+                  if [ -n "${MINIO_IP}" ]; then
+                    S3_ENDPOINT="http://${MINIO_IP}:9000"
+                  fi
                 fi
               fi
 
@@ -336,9 +385,16 @@ pipeline {
                 up --no-build --exit-code-from minio-init minio-init
 
               if command -v curl >/dev/null 2>&1; then
-                echo "Running Staging smoke checks at ${STAGING_URL}..."
-                curl -fsS "${STAGING_URL}/nginx-health" >/dev/null
-                curl -fsS "${STAGING_URL}/health"
+                CHECK_URL="${STAGING_URL}"
+                if ! curl -fsS "${CHECK_URL}/nginx-health" >/dev/null 2>&1; then
+                  DOCKER_HOST_URL="$(echo "${STAGING_URL}" | sed -E 's#127\.0\.0\.1|localhost#host.docker.internal#')"
+                  if curl -fsS "${DOCKER_HOST_URL}/nginx-health" >/dev/null 2>&1; then
+                    CHECK_URL="${DOCKER_HOST_URL}"
+                  fi
+                fi
+                echo "Running Staging smoke checks at ${CHECK_URL}..."
+                curl -fsS "${CHECK_URL}/nginx-health" >/dev/null
+                curl -fsS "${CHECK_URL}/health"
                 echo ""
               else
                 echo "curl khong co san tren agent; bo qua smoke check HTTP."
@@ -412,7 +468,9 @@ pipeline {
 
               if command -v curl >/dev/null 2>&1; then
                 echo "Running Production Nginx health check..."
-                curl -fsS "http://127.0.0.1/nginx-health"
+                if ! curl -fsS "http://127.0.0.1/nginx-health" 2>/dev/null; then
+                  curl -fsS "http://host.docker.internal/nginx-health"
+                fi
                 echo ""
               fi
             '''
