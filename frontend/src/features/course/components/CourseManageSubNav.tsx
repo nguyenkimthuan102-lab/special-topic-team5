@@ -6,6 +6,7 @@ import {
   CheckSquare,
   GraduationCap,
 } from 'lucide-react';
+import { useGradingQueue } from '@/features/assessment/api/assessmentApi';
 
 export type CourseManageTab = 'overview' | 'content' | 'students' | 'grading' | 'outcomes';
 
@@ -15,6 +16,9 @@ interface CourseManageSubNavProps {
 }
 
 export function CourseManageSubNav({ courseId, activeTab }: CourseManageSubNavProps) {
+  const { data: gradingQueue = [] } = useGradingQueue(courseId);
+  const pendingGradingCount = gradingQueue.length;
+
   const tabs = [
     {
       id: 'overview' as CourseManageTab,
@@ -39,7 +43,7 @@ export function CourseManageSubNav({ courseId, activeTab }: CourseManageSubNavPr
       label: 'Chấm điểm',
       icon: CheckSquare,
       to: `/courses/${courseId}/manage/grading`,
-      badge: '12',
+      badge: pendingGradingCount > 0 ? String(pendingGradingCount) : undefined,
     },
     {
       id: 'outcomes' as CourseManageTab,

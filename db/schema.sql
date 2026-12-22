@@ -144,6 +144,7 @@ CREATE TABLE mod_report (
   reason_code          VARCHAR(30)   NOT NULL,
   description          TEXT          NULL,
   target_snapshot      TEXT          NULL,
+  ai_score             DECIMAL(5,4)  NULL DEFAULT NULL,
   status               ENUM('PENDING','ACCEPTED','REJECTED') NOT NULL DEFAULT 'PENDING',
   resolution_reason    VARCHAR(1000) NULL DEFAULT NULL,
   resolved_by_user_id  BINARY(16)    NULL DEFAULT NULL COMMENT 'logical ref idn_user.id (Admin)',

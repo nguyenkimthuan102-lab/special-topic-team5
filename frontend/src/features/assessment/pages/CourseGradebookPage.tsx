@@ -24,92 +24,17 @@ export function CourseGradebookPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRankFilter, setSelectedRankFilter] = useState('ALL');
   const [selectedCloFilter, setSelectedCloFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 50;
 
   const { data: course } = useCourseQuery(courseId);
   const { data: gradebookList = [] } = useCourseGradebook(courseId);
 
   const courseTitle = course?.name || 'Khóa học';
 
-  // Mock student rows matching screenshot media_1795011316353_db90aebc.png
-  const mockScreenshotStudents = [
-    {
-      id: 'std-1',
-      displayName: 'Nguyễn Trần Quang Duy',
-      email: 'duy.nq@brainmemo.edu.vn',
-      initials: 'QD',
-      quiz: 9.5,
-      lab1: 8.5,
-      lab4: 8.0,
-      midterm: 7.5,
-      assign2: 8.0,
-      capstone: 8.5,
-      total: 8.2,
-      rank: 'Giỏi',
-      rankType: 'EXCELLENT',
-    },
-    {
-      id: 'std-2',
-      displayName: 'Lê Hoàng Long',
-      email: 'BM-2 • long.lh@brainmemo.edu.vn',
-      initials: 'HL',
-      quiz: 10.0,
-      lab1: 9.5,
-      lab4: 9.0,
-      midterm: 8.8,
-      assign2: 9.0,
-      capstone: 9.2,
-      total: 9.1,
-      rank: 'Xuất sắc',
-      rankType: 'OUTSTANDING',
-    },
-    {
-      id: 'std-3',
-      displayName: 'Trần Bảo Ngọc',
-      email: 'ngoc.tb@brainmemo.edu.vn',
-      initials: 'BN',
-      quiz: 9.0,
-      lab1: 7.5,
-      lab4: 8.0,
-      midterm: 7.0,
-      assign2: 7.0,
-      capstone: 7.5,
-      total: 7.4,
-      rank: 'Khá',
-      rankType: 'GOOD',
-    },
-    {
-      id: 'std-4',
-      displayName: 'Phạm Đình Khang',
-      email: 'khang.pd@brainmemo.edu.vn',
-      initials: 'PK',
-      quiz: 8.0,
-      lab1: 6.0,
-      lab4: 5.5,
-      midterm: 5.0,
-      assign2: 4.5,
-      capstone: 6.0,
-      total: 5.6,
-      rank: 'Trung bình',
-      rankType: 'AVERAGE',
-    },
-    {
-      id: 'std-5',
-      displayName: 'Hoàng Minh Tuấn',
-      email: 'tuan.hm@brainmemo.edu.vn',
-      initials: 'HT',
-      quiz: 5.0,
-      lab1: 4.0,
-      lab4: 4.5,
-      midterm: 3.5,
-      assign2: 4.0,
-      capstone: 4.5,
-      total: 4.2,
-      rank: 'Trượt môn',
-      rankType: 'FAILED',
-    },
-  ];
+  const componentColumns = gradebookList[0]?.components ?? [];
 
-  const apiMappedStudents = gradebookList.map((gb, idx) => {
+  const allStudents = gradebookList.map((gb, idx) => {
     const scores = gb.components.map((c) => c.final ?? c.latest ?? null);
     return {
       id: gb.learner.id || `api-std-${idx}`,
@@ -121,30 +46,14 @@ export function CourseGradebookPage() {
         .slice(-2)
         .join('')
         .toUpperCase(),
-      quiz: scores[0] ?? 0,
-      lab1: scores[1] ?? 0,
-      lab4: scores[2] ?? 0,
-      midterm: scores[3] ?? 0,
-      assign2: scores[4] ?? 0,
-      capstone: scores[5] ?? 0,
+      componentScores: scores,
       total: gb.totalGrade ?? 0,
       rank: gb.classification || '-',
       rankType: gb.allCloAchieved ? 'EXCELLENT' : 'GOOD',
       allCloAchieved: gb.allCloAchieved,
+      rawComponents: gb.components,
     };
   });
-
-  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
-
-  // Combine items (only include mock screenshot students when mock mode is enabled)
-  const allStudents = isMock
-    ? [
-        ...mockScreenshotStudents,
-        ...apiMappedStudents.filter(
-          (apiStd) => !mockScreenshotStudents.some((m) => m.displayName === apiStd.displayName)
-        ),
-      ]
-    : apiMappedStudents;
 
   const filteredStudents = allStudents.filter((std) => {
     if (searchQuery.trim()) {
@@ -156,31 +65,34 @@ export function CourseGradebookPage() {
     if (selectedRankFilter !== 'ALL' && std.rank !== selectedRankFilter) {
       return false;
     }
+    if (selectedCloFilter === 'ACHIEVED' && !std.allCloAchieved) {
+      return false;
+    }
+    if (selectedCloFilter === 'NOT_ACHIEVED' && std.allCloAchieved) {
+      return false;
+    }
     return true;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedStudents = filteredStudents.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const firstStudent = paginatedStudents[0];
+  const startIndex = filteredStudents.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min(safePage * pageSize, filteredStudents.length);
 
   const handleExportCsv = () => {
     const headers = [
       'Họ và tên',
       'Email',
-      'Chuyên cần & Quiz (10%)',
-      'Lab 01 (15%)',
-      'Lab 04 (15%)',
-      'Midterm (20%)',
-      'Assignment 2 (20%)',
-      'Đồ án TN (20%)',
+      ...componentColumns.map((col) => `${col.title} (${col.courseWeight}%)`),
       'Tổng kết',
       'Xếp loại',
     ];
     const rows = filteredStudents.map((s) => [
       `"${s.displayName}"`,
       s.email,
-      s.quiz,
-      s.lab1,
-      s.lab4,
-      s.midterm,
-      s.assign2,
-      s.capstone,
+      ...componentColumns.map((_, idx) => s.componentScores[idx] ?? '--'),
       s.total,
       s.rank,
     ]);
@@ -358,33 +270,35 @@ export function CourseGradebookPage() {
             <thead className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="py-3.5 px-4 font-semibold min-w-[200px]">THÔNG TIN HỌC VIÊN</th>
-                <th className="py-3.5 px-3 font-semibold text-center w-28">
-                  CHUYÊN CẦN & QUIZ <span className="block text-[10px] text-muted-foreground font-normal">(10%)</span>
-                </th>
-                <th className="py-3.5 px-3 font-semibold text-center w-24">
-                  LAB 01 <span className="block text-[10px] text-muted-foreground font-normal">(15%)</span>
-                </th>
-                <th className="py-3.5 px-3 font-semibold text-center w-24">
-                  LAB 04 <span className="block text-[10px] text-muted-foreground font-normal">(15%)</span>
-                </th>
-                <th className="py-3.5 px-3 font-semibold text-center w-24">
-                  MIDTERM <span className="block text-[10px] text-muted-foreground font-normal">(20%)</span>
-                </th>
-                <th className="py-3.5 px-3 font-semibold text-center w-28">
-                  ASSIGNMENT 2 <span className="block text-[10px] text-muted-foreground font-normal">(20%)</span>
-                </th>
-                <th className="py-3.5 px-3 font-semibold text-center w-24">
-                  ĐỒ ÁN TN <span className="block text-[10px] text-muted-foreground font-normal">(20%)</span>
-                </th>
+                {componentColumns.map((col) => (
+                  <th key={col.blockId} className="py-3.5 px-3 font-semibold text-center min-w-[110px]">
+                    {col.title}{' '}
+                    <span className="block text-[10px] text-muted-foreground font-normal">
+                      ({col.courseWeight}%)
+                    </span>
+                  </th>
+                ))}
                 <th className="py-3.5 px-4 font-semibold text-center w-28 bg-muted/30">
                   TỔNG KẾT <span className="block text-[10px] text-[#ff7a1a] font-normal">(100%)</span>
                 </th>
-                <th className="py-3.5 px-4 font-semibold text-right w-28">XẾP LOẠI <span className="block text-[10px] text-muted-foreground font-normal">(MOET)</span></th>
+                <th className="py-3.5 px-4 font-semibold text-right w-28">
+                  XẾP LOẠI <span className="block text-[10px] text-muted-foreground font-normal">(MOET)</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filteredStudents.map((std) => (
-                <tr key={std.id} className="hover:bg-muted/30 transition-colors">
+              {paginatedStudents.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={3 + componentColumns.length}
+                    className="py-10 px-4 text-center text-sm text-muted-foreground"
+                  >
+                    Chưa có dữ liệu điểm học viên nào trong bảng điểm.
+                  </td>
+                </tr>
+              ) : (
+                paginatedStudents.map((std) => (
+                  <tr key={std.id} className="hover:bg-muted/30 transition-colors">
                   {/* Học viên */}
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-2.5">
@@ -403,24 +317,14 @@ export function CourseGradebookPage() {
                   </td>
 
                   {/* Cột điểm thành phần */}
-                  <td className="py-3.5 px-3 text-center font-mono text-xs text-foreground">
-                    {std.quiz.toFixed(1)}
-                  </td>
-                  <td className="py-3.5 px-3 text-center font-mono text-xs text-foreground">
-                    {std.lab1.toFixed(1)}
-                  </td>
-                  <td className="py-3.5 px-3 text-center font-mono text-xs text-foreground">
-                    {std.lab4.toFixed(1)}
-                  </td>
-                  <td className="py-3.5 px-3 text-center font-mono text-xs text-foreground">
-                    {std.midterm.toFixed(1)}
-                  </td>
-                  <td className="py-3.5 px-3 text-center font-mono text-xs text-foreground">
-                    {std.assign2.toFixed(1)}
-                  </td>
-                  <td className="py-3.5 px-3 text-center font-mono text-xs text-foreground">
-                    {std.capstone.toFixed(1)}
-                  </td>
+                  {componentColumns.map((col, idx) => (
+                    <td
+                      key={col.blockId}
+                      className="py-3.5 px-3 text-center font-mono text-xs text-foreground"
+                    >
+                      {std.componentScores[idx] != null ? std.componentScores[idx]!.toFixed(1) : '--'}
+                    </td>
+                  ))}
 
                   {/* Tổng kết */}
                   <td className="py-3.5 px-4 text-center font-mono text-sm font-extrabold text-[#ff7a1a] bg-muted/20">
@@ -445,8 +349,9 @@ export function CourseGradebookPage() {
                       {std.rank}
                     </span>
                   </td>
-                </tr>
-              ))}
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -454,178 +359,100 @@ export function CourseGradebookPage() {
         {/* 7. FOOTER PAGINATION */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 sm:px-5 border-t border-border bg-card text-xs text-muted-foreground">
           <div className="flex items-center gap-3">
-            <span>Hiển thị 1 - 25 trong tổng số 142 học viên</span>
+            <span>
+              Hiển thị {startIndex} - {endIndex} trong tổng số {filteredStudents.length} học viên
+            </span>
             <span className="text-muted-foreground">•</span>
-            <span>Xem: 50 / trang</span>
+            <span>Xem: {pageSize} / trang</span>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
-              disabled
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg bg-[#ff7a1a] text-white font-semibold flex items-center justify-center shadow-xs"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-            >
-              3
-            </button>
-            <span className="px-1 text-muted-foreground">...</span>
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-            >
-              6
-            </button>
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors"
-            >
-              <ChevronRightIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                disabled={safePage <= 1}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
+                    safePage === pageNum
+                      ? 'bg-[#ff7a1a] text-white font-semibold shadow-xs'
+                      : 'border border-border hover:bg-muted text-foreground'
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                disabled={safePage >= totalPages}
+              >
+                <ChevronRightIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 8. BOTTOM SECTION: CHI TIẾT ĐÓNG GÓP CLO: LÊ HOÀNG LONG */}
-      <div className="p-5 sm:p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-[#ff7a1a]/15 text-[#ff7a1a]">
-              <Award className="h-4 w-4" />
-            </div>
-            <h3 className="text-sm sm:text-base font-bold text-foreground">
-              Chi tiết đóng góp CLO: Lê Hoàng Long
-            </h3>
-          </div>
-          <span className="text-xs text-muted-foreground font-mono">
-            Tổng điểm: <strong className="text-[#ff7a1a] font-bold">4.2 / 10</strong>
-          </span>
-        </div>
-
-        {/* 5 CLO Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {/* CLO 1 */}
-          <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2">
-            <div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">CLO 1</span>
-              <p className="text-xs font-bold text-foreground truncate">Cú pháp & OOP</p>
-            </div>
-            <div className="w-full bg-muted h-1 rounded-full overflow-hidden">
-              <div className="bg-[#ff7a1a] h-full w-[95%]" />
-            </div>
-            <div className="space-y-1 text-[11px] text-muted-foreground font-mono">
-              <div className="flex justify-between">
-                <span>Quiz tuần 1-3 (5%):</span>
-                <span className="font-bold text-foreground">9.5/10</span>
+      {/* 8. BOTTOM SECTION: CHI TIẾT THÀNH PHẦN CỦA HỌC VIÊN ĐẦU TIÊN (Chỉ hiển thị khi có dữ liệu thật) */}
+      {firstStudent && firstStudent.rawComponents.length > 0 && (
+        <div className="p-5 sm:p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-[#ff7a1a]/15 text-[#ff7a1a]">
+                <Award className="h-4 w-4" />
               </div>
-              <div className="flex justify-between">
-                <span>Lab 01 (10%):</span>
-                <span className="font-bold text-foreground">8.5/10</span>
-              </div>
+              <h3 className="text-sm sm:text-base font-bold text-foreground">
+                Chi tiết điểm thành phần: {firstStudent.displayName}
+              </h3>
             </div>
+            <span className="text-xs text-muted-foreground font-mono">
+              Tổng điểm:{' '}
+              <strong className="text-[#ff7a1a] font-bold">
+                {firstStudent.total.toFixed(1)} / 10
+              </strong>
+            </span>
           </div>
 
-          {/* CLO 2 */}
-          <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2">
-            <div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">CLO 2</span>
-              <p className="text-xs font-bold text-foreground truncate">Xử lý Data & Numpy</p>
-            </div>
-            <div className="w-full bg-muted h-1 rounded-full overflow-hidden">
-              <div className="bg-emerald-500 h-full w-[85%]" />
-            </div>
-            <div className="space-y-1 text-[11px] text-muted-foreground font-mono">
-              <div className="flex justify-between">
-                <span>Lab 04 Pandas (15%):</span>
-                <span className="font-bold text-foreground">8.0/10</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Midterm Q1-Q3 (10%):</span>
-                <span className="font-bold text-foreground">8.5/10</span>
-              </div>
-            </div>
-          </div>
-
-          {/* CLO 3 */}
-          <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2">
-            <div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">CLO 3</span>
-              <p className="text-xs font-bold text-foreground truncate">Machine Learning</p>
-            </div>
-            <div className="w-full bg-muted h-1 rounded-full overflow-hidden">
-              <div className="bg-emerald-500 h-full w-[80%]" />
-            </div>
-            <div className="space-y-1 text-[11px] text-muted-foreground font-mono">
-              <div className="flex justify-between">
-                <span>Midterm ML (10%):</span>
-                <span className="font-bold text-foreground">7.0/10</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Assignment 2 (10%):</span>
-                <span className="font-bold text-foreground">8.0/10</span>
-              </div>
-            </div>
-          </div>
-
-          {/* CLO 4 */}
-          <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2">
-            <div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">CLO 4</span>
-              <p className="text-xs font-bold text-foreground truncate">Deep Learning Torch</p>
-            </div>
-            <div className="w-full bg-muted h-1 rounded-full overflow-hidden">
-              <div className="bg-emerald-500 h-full w-[85%]" />
-            </div>
-            <div className="space-y-1 text-[11px] text-muted-foreground font-mono">
-              <div className="flex justify-between">
-                <span>Assignment 2 NN (10%):</span>
-                <span className="font-bold text-foreground">8.0/10</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Đồ án TN AI (10%):</span>
-                <span className="font-bold text-foreground">8.0/10</span>
-              </div>
-            </div>
-          </div>
-
-          {/* CLO 5 */}
-          <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2">
-            <div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">CLO 5</span>
-              <p className="text-xs font-bold text-foreground truncate">Deploy AI & FastAPI</p>
-            </div>
-            <div className="w-full bg-muted h-1 rounded-full overflow-hidden">
-              <div className="bg-[#ff7a1a] h-full w-[90%]" />
-            </div>
-            <div className="space-y-1 text-[11px] text-muted-foreground font-mono">
-              <div className="flex justify-between">
-                <span>Đồ án TN Docker (10%):</span>
-                <span className="font-bold text-foreground">9.0/10</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Bảo vệ đồ án:</span>
-                <span className="font-bold text-foreground">8.5/10</span>
-              </div>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {firstStudent.rawComponents.map((comp) => {
+              const scoreVal = comp.final ?? comp.latest ?? null;
+              const pct = scoreVal != null ? Math.min(100, Math.max(0, (scoreVal / 10) * 100)) : 0;
+              return (
+                <div
+                  key={comp.blockId}
+                  className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2"
+                >
+                  <div>
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase">
+                      Trọng số {comp.courseWeight}%
+                    </span>
+                    <p className="text-xs font-bold text-foreground truncate">{comp.title}</p>
+                  </div>
+                  <div className="w-full bg-muted h-1 rounded-full overflow-hidden">
+                    <div className="bg-[#ff7a1a] h-full" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
+                    <span>Điểm tổng kết:</span>
+                    <span className="font-bold text-foreground">
+                      {scoreVal != null ? `${scoreVal}/10` : '--'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

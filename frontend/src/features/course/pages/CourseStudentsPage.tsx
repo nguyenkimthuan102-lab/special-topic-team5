@@ -56,6 +56,8 @@ export function CourseStudentsPage() {
   const [selectedStudentToRemove, setSelectedStudentToRemove] = useState<EnrollmentDto | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 20;
 
   const { data: course } = useCourseQuery(courseId);
 
@@ -78,6 +80,14 @@ export function CourseStudentsPage() {
     error,
     refetch,
   } = useEnrollmentsQuery(courseId, { status: apiStatus });
+
+  const {
+    data: pendingEnrollmentsData,
+    refetch: refetchPending,
+  } = useEnrollmentsQuery(courseId, { status: 'PENDING_APPROVAL' });
+
+  const pendingRequests = pendingEnrollmentsData?.items || [];
+  const pendingCount = pendingEnrollmentsData?.meta?.totalItems ?? pendingRequests.length;
 
   const { mutateAsync: inviteLearner, isPending: isInviting } = useInviteLearnerMutation(courseId);
   const { mutateAsync: decideRequest, isPending: isDeciding } = useDecideEnrollmentRequestMutation(courseId);
@@ -118,6 +128,7 @@ export function CourseStudentsPage() {
         tone: decision === 'ACCEPTED' ? 'success' : 'default',
       });
       refetch();
+      refetchPending();
     } catch {
       pushToast({
         title: 'Thao tác thất bại',
@@ -128,12 +139,29 @@ export function CourseStudentsPage() {
   };
 
   const handleApproveAll = async () => {
-    pushToast({
-      title: 'Đã phê duyệt tất cả yêu cầu',
-      description: 'Toàn bộ 5 học viên đang chờ xét duyệt đã được tham gia khóa học.',
-      tone: 'success',
-    });
-    refetch();
+    const requestIds = pendingRequests
+      .map((req) => (req as any).requestId || req.id)
+      .filter((id): id is string => Boolean(id));
+    if (requestIds.length === 0) return;
+
+    try {
+      await Promise.all(
+        requestIds.map((requestId) => decideRequest({ requestId, decision: 'ACCEPTED' }))
+      );
+      pushToast({
+        title: 'Đã phê duyệt tất cả yêu cầu',
+        description: `Toàn bộ ${requestIds.length} học viên đang chờ xét duyệt đã được tham gia khóa học.`,
+        tone: 'success',
+      });
+      refetch();
+      refetchPending();
+    } catch {
+      pushToast({
+        title: 'Thao tác thất bại',
+        description: 'Không thể phê duyệt tất cả yêu cầu lúc này.',
+        tone: 'error',
+      });
+    }
   };
 
   const handleConfirmRemove = async () => {
@@ -177,6 +205,10 @@ export function CourseStudentsPage() {
     const emailMatch = userEmail ? userEmail.toLowerCase().includes(q) : false;
     return Boolean(nameMatch || emailMatch);
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = filteredItems.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const courseTitle = course?.name || 'Khóa học';
 
@@ -434,44 +466,47 @@ export function CourseStudentsPage() {
         </div>
       )}
 
-      {/* 6. BANNER: 5 YÊU CẦU XÉT DUYỆT GIA NHẬP ĐANG CHỜ */}
-      <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 dark:bg-[#251e18] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="p-2.5 rounded-xl bg-amber-500/20 text-[#ff7a1a] shrink-0">
-            <Clock className="h-5 w-5" />
-          </div>
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-foreground">
-                5 yêu cầu xét duyệt gia nhập đang chờ
-              </h3>
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
+      {/* 6. BANNER: YÊU CẦU XÉT DUYỆT GIA NHẬP ĐANG CHỜ (Chỉ hiển thị khi có yêu cầu thật) */}
+      {pendingCount > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 dark:bg-[#251e18] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-[#ff7a1a] shrink-0">
+              <Clock className="h-5 w-5" />
             </div>
-            <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
-              Học viên cần được bạn phê duyệt trước khi được mở khóa nội dung bài giảng và bộ thẻ SRS theo chính sách lớp Private.
-            </p>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-foreground">
+                  {pendingCount} yêu cầu xét duyệt gia nhập đang chờ
+                </h3>
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+              </div>
+              <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                Học viên cần được bạn phê duyệt trước khi được mở khóa nội dung bài giảng và bộ thẻ SRS.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0 self-end md:self-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('PENDING_APPROVAL')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-foreground bg-card border border-border hover:bg-muted transition-colors"
+            >
+              <span>Xem tất cả ({pendingCount})</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={isDeciding}
+              onClick={handleApproveAll}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-[#ff7a1a] hover:bg-[#e86f17] shadow-xs transition-colors disabled:opacity-60"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Chấp nhận tất cả</span>
+            </button>
           </div>
         </div>
-
-        <div className="flex items-center gap-2.5 shrink-0 self-end md:self-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('PENDING_APPROVAL')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-foreground bg-card border border-border hover:bg-muted transition-colors"
-          >
-            <span>Xem tất cả (5)</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleApproveAll}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-[#ff7a1a] hover:bg-[#e86f17] shadow-xs transition-colors"
-          >
-            <Check className="h-3.5 w-3.5" />
-            <span>Chấp nhận tất cả</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* 7. STUDENTS LIST TABLE */}
       {isEnrollmentsLoading ? (
@@ -527,7 +562,7 @@ export function CourseStudentsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {filteredItems.map((item, index) => {
+                {paginatedItems.map((item, index) => {
                   const studentName = item.user?.displayName || 'Học viên';
                   const studentEmail = (item.user as { email?: string })?.email || 'Chưa có email';
                   const itemId = item.id || `enr-row-${index}`;
@@ -748,54 +783,48 @@ export function CourseStudentsPage() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 sm:px-5 border-t border-border bg-card text-xs text-muted-foreground">
             <div className="flex items-center gap-4">
               <span>
-                Hiển thị {filteredItems.length} học viên
+                Hiển thị {paginatedItems.length} / {filteredItems.length} học viên
               </span>
               <div className="flex items-center gap-1.5">
                 <span>Số hàng:</span>
-                <span className="font-semibold text-foreground">Tối đa 50</span>
+                <span className="font-semibold text-foreground">Tối đa {pageSize}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
-                disabled
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg bg-[#ff7a1a] text-white font-semibold flex items-center justify-center shadow-xs"
-              >
-                1
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-              >
-                2
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-              >
-                3
-              </button>
-              <span className="px-1 text-muted-foreground">...</span>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-              >
-                124
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors"
-              >
-                <ChevronRightIcon className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                  disabled={safePage <= 1}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
+                      safePage === pageNum
+                        ? 'bg-[#ff7a1a] text-white font-semibold shadow-xs'
+                        : 'border border-border hover:bg-muted text-foreground'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                  disabled={safePage >= totalPages}
+                >
+                  <ChevronRightIcon className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

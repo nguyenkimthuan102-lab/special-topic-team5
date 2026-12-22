@@ -196,12 +196,23 @@ export function CourseManagementHomePage() {
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredItems.map((course, idx) => {
+          {filteredItems.map((course) => {
             const courseAny = course as any;
-            const learnerCount = course.learnerCount ?? (idx === 0 ? 1240 : idx === 1 ? 840 : idx === 2 ? 3420 : idx === 3 ? 210 : idx === 4 ? 1890 : 5100);
-            const chapterCount = courseAny.chapterCount ?? (idx === 0 ? 24 : idx === 1 ? 16 : idx === 2 ? 32 : idx === 3 ? 8 : idx === 4 ? 18 : 40);
-            const avgRating = courseAny.ratingAvg ? String(courseAny.ratingAvg).replace('.', ',') : (idx === 3 ? '4,7' : idx === 0 || idx === 4 ? '4,8' : '4,9');
-            const reviewCount = courseAny.ratingCount ?? (idx === 0 ? 320 : idx === 1 ? 180 : idx === 2 ? 880 : idx === 3 ? 45 : idx === 4 ? 290 : 1120);
+            const learnerCount = course.learnerCount ?? 0;
+            const chapterCount = courseAny.chapterCount ?? 0;
+            const reviewCount = courseAny.ratingCount ?? 0;
+            const avgRating =
+              reviewCount > 0 && courseAny.ratingAvg != null
+                ? Number(courseAny.ratingAvg).toFixed(1).replace('.', ',')
+                : '0,0';
+            const pendingReviews = Number(courseAny.pendingReviews) || 0;
+            const pendingGrades = Number(courseAny.pendingGrades) || 0;
+            const hasChips =
+              pendingReviews > 0 ||
+              pendingGrades > 0 ||
+              Boolean(courseAny.isSrsSynced) ||
+              Boolean(courseAny.isDraftReviewing) ||
+              Boolean(courseAny.isContentMaintaining);
 
             const isHiddenCourse = course.accessMode === 'ONLY_ME' || (course.status as any) === 'HIDDEN' || courseAny.isHiddenWarning;
 
@@ -320,48 +331,50 @@ export function CourseManagementHomePage() {
                       </div>
                     </div>
 
-                    {/* Alert / Notification Chips matching Figma */}
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {/* Red chip: Pending review */}
-                      {(courseAny.pendingReviews || idx === 0 || idx === 1) && (
-                        <span className="inline-flex items-center gap-1 rounded bg-red-500/10 border border-red-500/30 px-2 py-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
-                          <AlertCircle className="h-3 w-3" />
-                          {courseAny.pendingReviews ?? (idx === 0 ? 5 : 3)} chờ duyệt
-                        </span>
-                      )}
+                    {/* Alert / Notification Chips */}
+                    {hasChips && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {/* Red chip: Pending review */}
+                        {pendingReviews > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded bg-red-500/10 border border-red-500/30 px-2 py-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
+                            <AlertCircle className="h-3 w-3" />
+                            {pendingReviews} chờ duyệt
+                          </span>
+                        )}
 
-                      {/* Amber chip: Pending grading */}
-                      {(courseAny.pendingGrades || idx === 0 || idx === 1 || idx === 5) && (
-                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                          <Clock className="h-3 w-3" />
-                          {courseAny.pendingGrades ?? (idx === 0 ? 12 : idx === 1 ? 8 : 16)} chưa chấm
-                        </span>
-                      )}
+                        {/* Amber chip: Pending grading */}
+                        {pendingGrades > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                            <Clock className="h-3 w-3" />
+                            {pendingGrades} chưa chấm
+                          </span>
+                        )}
 
-                      {/* Green chip: SRS synchronized */}
-                      {(courseAny.isSrsSynced || idx === 2) && (
-                        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                          <ShieldCheck className="h-3 w-3" />
-                          Đã đồng bộ SRS
-                        </span>
-                      )}
+                        {/* Green chip: SRS synchronized */}
+                        {Boolean(courseAny.isSrsSynced) && (
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            <ShieldCheck className="h-3 w-3" />
+                            Đã đồng bộ SRS
+                          </span>
+                        )}
 
-                      {/* Gray chip: Draft review for course 4 */}
-                      {(courseAny.isDraftReviewing || idx === 3) && (
-                        <span className="inline-flex items-center gap-1 rounded bg-muted border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          <FileText className="h-3 w-3" />
-                          Bản nháp đang rà soát
-                        </span>
-                      )}
+                        {/* Gray chip: Draft review */}
+                        {Boolean(courseAny.isDraftReviewing) && (
+                          <span className="inline-flex items-center gap-1 rounded bg-muted border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            <FileText className="h-3 w-3" />
+                            Bản nháp đang rà soát
+                          </span>
+                        )}
 
-                      {/* Muted chip: Content maintenance for course 5 */}
-                      {(courseAny.isContentMaintaining || idx === 4) && (
-                        <span className="inline-flex items-center gap-1 rounded bg-muted border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          <Wrench className="h-3 w-3" />
-                          Đang bảo trì nội dung
-                        </span>
-                      )}
-                    </div>
+                        {/* Muted chip: Content maintenance */}
+                        {Boolean(courseAny.isContentMaintaining) && (
+                          <span className="inline-flex items-center gap-1 rounded bg-muted border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            <Wrench className="h-3 w-3" />
+                            Đang bảo trì nội dung
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 

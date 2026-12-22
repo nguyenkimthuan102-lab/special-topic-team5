@@ -14,7 +14,11 @@ import {
   ChevronRight as ChevronRightIcon,
   ChevronDown,
 } from 'lucide-react';
-import { useGradingQueue, type GradingQueueItemDto } from '../api/assessmentApi';
+import {
+  useCourseGradebook,
+  useGradingQueue,
+  type GradingQueueItemDto,
+} from '../api/assessmentApi';
 import { useCourseQuery } from '@/features/course/api/courseApi';
 import { CourseManageSubNav } from '@/features/course/components/CourseManageSubNav';
 
@@ -23,108 +27,17 @@ export function GradingQueuePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAssignmentFilter, setSelectedAssignmentFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'GRADED'>('PENDING');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 20;
 
   const { data: course } = useCourseQuery(courseId);
   const { data: queueItems = [], isLoading, error } = useGradingQueue(courseId);
+  const { data: gradebookList = [] } = useCourseGradebook(courseId);
 
   const courseTitle = course?.name || 'Khóa học';
 
-  // Sample items matching screenshot media_1795010916560_faa30a57.png
-  const mockScreenshotItems = [
-    {
-      id: 'sub-1',
-      kind: 'ASSIGNMENT',
-      sourceId: 'sub-1',
-      learner: {
-        id: 'u-1',
-        displayName: 'Nguyễn Trần Quang Duy',
-        email: 'duy.nguyen@example.edu.vn',
-        initials: 'QD',
-      },
-      assignmentTitle: 'Assignment 2: Xây dựng Chatbot AI',
-      submittedTime: '10:15 hôm nay',
-      isLate: false,
-      lateLabel: 'Đúng hạn',
-      status: 'PENDING',
-      score: '--',
-      maxScore: 10,
-    },
-    {
-      id: 'sub-2',
-      kind: 'ASSIGNMENT',
-      sourceId: 'sub-2',
-      learner: {
-        id: 'u-2',
-        displayName: 'Trần Thị Phương Thảo',
-        email: 'thao.ttp@example.edu.vn',
-        initials: 'PT',
-      },
-      assignmentTitle: 'Lab 04: Pipeline Pandas Clean Data',
-      submittedTime: '08:30 hôm nay',
-      isLate: false,
-      lateLabel: 'Đúng hạn',
-      status: 'PENDING',
-      score: '--',
-      maxScore: 10,
-    },
-    {
-      id: 'sub-3',
-      kind: 'ASSIGNMENT',
-      sourceId: 'sub-3',
-      learner: {
-        id: 'u-3',
-        displayName: 'Lê Hoàng Nam',
-        email: 'nam.lh@example.edu.vn',
-        initials: 'HN',
-      },
-      assignmentTitle: 'Assignment 2: Xây dựng Chatbot AI',
-      submittedTime: '22:40 hôm qua',
-      isLate: true,
-      lateLabel: 'Muộn 40 phút',
-      status: 'PENDING',
-      score: '--',
-      maxScore: 10,
-    },
-    {
-      id: 'sub-4',
-      kind: 'QUIZ_ATTEMPT',
-      sourceId: 'sub-4',
-      learner: {
-        id: 'u-4',
-        displayName: 'Phạm Minh Anh',
-        email: 'anh.pm@example.edu.vn',
-        initials: 'MA',
-      },
-      assignmentTitle: 'Midterm: Lý thuyết & Thuật toán Python',
-      submittedTime: '20:15 hôm qua',
-      isLate: false,
-      lateLabel: 'Đúng hạn',
-      status: 'PENDING',
-      score: '--',
-      maxScore: 10,
-    },
-    {
-      id: 'sub-5',
-      kind: 'ASSIGNMENT',
-      sourceId: 'sub-5',
-      learner: {
-        id: 'u-5',
-        displayName: 'Đặng Thu Thảo',
-        email: 'thao.dt@example.edu.vn',
-        initials: 'TT',
-      },
-      assignmentTitle: 'Assignment 2: Xây dựng Chatbot AI',
-      submittedTime: '19:00 hôm qua',
-      isLate: false,
-      lateLabel: 'Đúng hạn',
-      status: 'PENDING',
-      score: '--',
-      maxScore: 10,
-    },
-  ];
-
-  // Map API items into display structure so real tests (e.g. Kiểm tra trắc nghiệm & tự luận Chương 1) pass seamlessly
-  const apiMappedItems = queueItems.map((item: GradingQueueItemDto) => ({
+  // Map API items into display structure
+  const allDisplayItems = queueItems.map((item: GradingQueueItemDto) => ({
     id: item.sourceId,
     kind: item.kind,
     sourceId: item.sourceId,
@@ -148,24 +61,30 @@ export function GradingQueuePage() {
       : 'Vừa xong',
     isLate: false,
     lateLabel: 'Đúng hạn',
-    status: 'PENDING',
+    status: 'PENDING' as const,
     score: '--',
     maxScore: 10,
   }));
 
-  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+  const assignmentOptions = Array.from(
+    new Set(allDisplayItems.map((item) => item.assignmentTitle).filter(Boolean))
+  );
 
-  // Combine items avoiding duplication (only include mock screenshot items in mock mode)
-  const allDisplayItems = isMock
-    ? [
-        ...mockScreenshotItems,
-        ...apiMappedItems.filter(
-          (apiItem) => !mockScreenshotItems.some((m) => m.assignmentTitle === apiItem.assignmentTitle)
-        ),
-      ]
-    : apiMappedItems;
+  const pendingCount = allDisplayItems.filter((item) => item.status === 'PENDING').length;
+  const gradedCount = allDisplayItems.filter((item) => item.status !== 'PENDING').length;
+  const totalCount = allDisplayItems.length;
+
+  const gradedTotals = gradebookList
+    .map((g) => g.totalGrade)
+    .filter((v): v is number => typeof v === 'number');
+  const courseAvgScore =
+    gradedTotals.length > 0
+      ? (gradedTotals.reduce((sum, v) => sum + v, 0) / gradedTotals.length).toFixed(1)
+      : '--';
 
   const filteredItems = allDisplayItems.filter((item) => {
+    if (statusFilter === 'PENDING' && item.status !== 'PENDING') return false;
+    if (statusFilter === 'GRADED' && item.status === 'PENDING') return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchName = item.learner.displayName.toLowerCase().includes(q);
@@ -177,6 +96,12 @@ export function GradingQueuePage() {
     }
     return true;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = filteredItems.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const startIndex = filteredItems.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min(safePage * pageSize, filteredItems.length);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 text-foreground">
@@ -208,9 +133,11 @@ export function GradingQueuePage() {
         {/* Tab 1: Bài cần chấm (Active) */}
         <div className="bg-[#ff7a1a] text-white flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs sm:text-sm shadow-xs select-none">
           <span>Bài cần chấm</span>
-          <span className="bg-white/20 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
-            18
-          </span>
+          {pendingCount > 0 && (
+            <span className="bg-white/20 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
+              {pendingCount}
+            </span>
+          )}
         </div>
 
         {/* Tab 2: Bảng điểm lớp */}
@@ -231,7 +158,7 @@ export function GradingQueuePage() {
               TỔNG SỐ BÀI NỘP
             </p>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl sm:text-3xl font-extrabold text-foreground">142</span>
+              <span className="text-2xl sm:text-3xl font-extrabold text-foreground">{totalCount}</span>
               <span className="text-xs text-muted-foreground">bài</span>
             </div>
           </div>
@@ -247,7 +174,7 @@ export function GradingQueuePage() {
               ĐANG CHỜ CHẤM
             </p>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl sm:text-3xl font-extrabold text-[#ff7a1a]">18</span>
+              <span className="text-2xl sm:text-3xl font-extrabold text-[#ff7a1a]">{pendingCount}</span>
               <span className="text-xs text-muted-foreground">bài</span>
             </div>
           </div>
@@ -263,7 +190,7 @@ export function GradingQueuePage() {
               ĐÃ HOÀN THÀNH CHẤM
             </p>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl sm:text-3xl font-extrabold text-foreground">124</span>
+              <span className="text-2xl sm:text-3xl font-extrabold text-foreground">{gradedCount}</span>
               <span className="text-xs text-muted-foreground">bài</span>
             </div>
           </div>
@@ -279,7 +206,7 @@ export function GradingQueuePage() {
               ĐIỂM TRUNG BÌNH KHÓA
             </p>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl sm:text-3xl font-extrabold text-foreground">8.4</span>
+              <span className="text-2xl sm:text-3xl font-extrabold text-foreground">{courseAvgScore}</span>
               <span className="text-xs text-muted-foreground font-mono">/ 10</span>
             </div>
           </div>
@@ -299,7 +226,10 @@ export function GradingQueuePage() {
               type="text"
               placeholder="Tìm theo tên học viên, mã SV..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full pl-9 pr-4 h-9 text-xs sm:text-sm rounded-xl bg-card border border-border focus:outline-hidden focus:ring-1 focus:ring-[#ff7a1a]"
             />
           </div>
@@ -308,13 +238,19 @@ export function GradingQueuePage() {
           <div className="relative sm:w-72">
             <select
               value={selectedAssignmentFilter}
-              onChange={(e) => setSelectedAssignmentFilter(e.target.value)}
+              onChange={(e) => {
+                setSelectedAssignmentFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               aria-label="Lọc theo bài nộp"
               className="w-full h-9 px-3 pr-8 rounded-xl bg-card border border-border text-xs sm:text-sm appearance-none focus:outline-hidden focus:ring-1 focus:ring-[#ff7a1a] cursor-pointer"
             >
-              <option value="ALL">Assignment 2: Xây dựng Chatbot AI</option>
-              <option value="Lab 04">Lab 04: Pipeline Pandas Clean Data</option>
-              <option value="Midterm">Midterm: Lý thuyết & Thuật toán Python</option>
+              <option value="ALL">Tất cả bài nộp ({allDisplayItems.length})</option>
+              {assignmentOptions.map((title) => (
+                <option key={title} value={title}>
+                  {title}
+                </option>
+              ))}
             </select>
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
           </div>
@@ -324,36 +260,45 @@ export function GradingQueuePage() {
         <div className="flex items-center gap-1.5 self-end md:self-auto bg-card border border-border p-1 rounded-xl">
           <button
             type="button"
-            onClick={() => setStatusFilter('ALL')}
+            onClick={() => {
+              setStatusFilter('ALL');
+              setCurrentPage(1);
+            }}
             className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
               statusFilter === 'ALL'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Tất cả (142)
+            Tất cả ({totalCount})
           </button>
           <button
             type="button"
-            onClick={() => setStatusFilter('PENDING')}
+            onClick={() => {
+              setStatusFilter('PENDING');
+              setCurrentPage(1);
+            }}
             className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
               statusFilter === 'PENDING'
                 ? 'bg-[#ff7a1a]/15 text-[#ff7a1a]'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Chờ chấm (18)
+            Chờ chấm ({pendingCount})
           </button>
           <button
             type="button"
-            onClick={() => setStatusFilter('GRADED')}
+            onClick={() => {
+              setStatusFilter('GRADED');
+              setCurrentPage(1);
+            }}
             className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
               statusFilter === 'GRADED'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Đã chấm (124)
+            Đã chấm ({gradedCount})
           </button>
         </div>
       </div>
@@ -384,8 +329,15 @@ export function GradingQueuePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {filteredItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-muted/30 transition-colors">
+                {paginatedItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 px-4 text-center text-sm text-muted-foreground">
+                      Chưa có bài nộp nào cần chấm trong mục này.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedItems.map((item) => (
+                    <tr key={item.id} className="hover:bg-muted/30 transition-colors">
                     {/* Học viên */}
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
@@ -454,49 +406,53 @@ export function GradingQueuePage() {
                         <span>Chấm bài</span>
                       </Link>
                     </td>
-                  </tr>
-                ))}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
 
           {/* 7. FOOTER PAGINATION */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 sm:px-5 border-t border-border bg-card text-xs text-muted-foreground">
-            <span>Hiển thị 1 - {filteredItems.length} trong tổng số 18 bài cần chấm</span>
+            <span>
+              Hiển thị {startIndex} - {endIndex} trong tổng số {filteredItems.length} bài cần chấm
+            </span>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
-                disabled
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg bg-[#ff7a1a] text-white font-semibold flex items-center justify-center shadow-xs"
-              >
-                1
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-              >
-                2
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted text-foreground transition-colors"
-              >
-                3
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors"
-              >
-                <ChevronRightIcon className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                  disabled={safePage <= 1}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
+                      safePage === pageNum
+                        ? 'bg-[#ff7a1a] text-white font-semibold shadow-xs'
+                        : 'border border-border hover:bg-muted text-foreground'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                  disabled={safePage >= totalPages}
+                >
+                  <ChevronRightIcon className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -41,8 +41,8 @@ describe('T-S8-FE-01: Grading Suite & Gradebook Tests', () => {
     expect(screen.getByText('Hàng đợi chấm điểm')).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('Kiểm tra trắc nghiệm & tự luận Chương 1')).toBeInTheDocument();
-      expect(screen.getByText('Bài tập lớn: Thiết kế CSDL')).toBeInTheDocument();
+      expect(screen.getAllByText('Kiểm tra trắc nghiệm & tự luận Chương 1').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Bài tập lớn: Thiết kế CSDL').length).toBeGreaterThan(0);
     });
 
     expect(screen.getAllByText('Chấm bài').length).toBeGreaterThan(0);

@@ -320,12 +320,12 @@ export function CourseOverviewPage() {
                 <Users className="h-4 w-4" />
               </div>
               <span className="text-[11px] font-semibold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                +{stats?.activeLearnersChangeWeekly ?? 18} tuần này
+                +{stats?.activeLearnersChangeWeekly ?? 0} tuần này
               </span>
             </div>
             <div>
               <p className="font-serif text-2xl font-bold text-foreground">
-                {(stats?.activeLearners ?? 1240).toLocaleString('vi-VN')}
+                {(stats?.activeLearners ?? 0).toLocaleString('vi-VN')}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">Học viên đang học</p>
             </div>

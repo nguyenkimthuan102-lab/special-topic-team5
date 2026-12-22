@@ -262,7 +262,10 @@ describe('Course Pages (SCR-CRS-01..03)', () => {
         '/courses/my-course-1/manage/content'
       );
       expect(screen.getByRole('link', { name: /Danh sách học viên/i })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /^Chấm điểm\s*12$/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /^Chấm điểm/i })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByRole('link', { name: /^Chấm điểm\s*2$/i })).toBeInTheDocument();
+      });
       expect(screen.getByRole('link', { name: /^Chuẩn đầu ra$/i })).toBeInTheDocument();
     });
 
