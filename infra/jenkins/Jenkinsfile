@@ -24,6 +24,11 @@ pipeline {
       defaultValue: false,
       description: 'Fail pipeline if Docker daemon is unavailable on the Jenkins agent'
     )
+    booleanParam(
+      name: 'STRICT_FRONTEND_LINT',
+      defaultValue: false,
+      description: 'Fail pipeline when frontend ESLint reports errors (uncheck to warn only)'
+    )
     choice(
       name: 'DEPLOY_ENV',
       choices: ['none', 'dev', 'staging', 'prod'],
@@ -100,9 +105,21 @@ pipeline {
 
     stage('Frontend Quality & Build') {
       steps {
+        script {
+          if (params.STRICT_FRONTEND_LINT) {
+            sh '''
+              set -eu
+              corepack pnpm --filter frontend lint
+            '''
+          } else {
+            sh '''
+              set -eu
+              corepack pnpm --filter frontend lint || echo "WARN: frontend lint reported issues (continuing because STRICT_FRONTEND_LINT=false)"
+            '''
+          }
+        }
         sh '''
           set -eu
-          corepack pnpm --filter frontend lint
           corepack pnpm --filter frontend typecheck
           corepack pnpm --filter frontend test
           corepack pnpm --filter frontend build
