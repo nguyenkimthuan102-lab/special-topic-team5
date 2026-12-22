@@ -313,6 +313,9 @@ public sealed class LoginRefreshLogoutSessionIntegrationTests(MySqlTestDatabaseF
                     builder.ConfigureServices(services =>
                     {
                         services.RemoveAll<IClock>();
+                        services.RemoveAll<IIntegrationEventHandler<UserRegistered>>();
+                        services.RemoveAll<IIntegrationEventHandler<EmailVerificationRequested>>();
+                        services.RemoveAll<IIntegrationEventHandler<AccountUnlocked>>();
                         services.AddSingleton<IClock>(clock);
                         services.AddSingleton(unlockedEvents);
                         services.AddScoped<IIntegrationEventHandler<AccountUnlocked>, RecordingAccountUnlockedHandler>();

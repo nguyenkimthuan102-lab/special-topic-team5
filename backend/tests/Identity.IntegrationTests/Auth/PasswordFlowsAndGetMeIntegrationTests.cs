@@ -272,6 +272,9 @@ public sealed class PasswordFlowsAndGetMeIntegrationTests(MySqlTestDatabaseFixtu
                     builder.ConfigureServices(services =>
                     {
                         services.RemoveAll<IClock>();
+                        services.RemoveAll<IIntegrationEventHandler<UserRegistered>>();
+                        services.RemoveAll<IIntegrationEventHandler<EmailVerificationRequested>>();
+                        services.RemoveAll<IIntegrationEventHandler<PasswordResetRequested>>();
                         services.AddSingleton<IClock>(clock);
                         services.AddSingleton(resetEvents);
                         services.AddScoped<IIntegrationEventHandler<PasswordResetRequested>, RecordingPasswordResetHandler>();
