@@ -1,43 +1,47 @@
 pipeline {
-  agent any
+  agent none
 
   options {
     timestamps()
     disableConcurrentBuilds()
-    timeout(time: 30, unit: 'MINUTES')
     buildDiscarder(logRotator(numToKeepStr: '20'))
   }
 
   parameters {
-    booleanParam(
-      name: 'RUN_MINIO_INTEGRATION_TESTS',
-      defaultValue: true,
-      description: 'Start temporary MinIO via infra/docker-compose.dev.yml for BE MinIO integration tests when Docker daemon is reachable'
-    )
-    booleanParam(
-      name: 'BUILD_DOCKER_IMAGES',
-      defaultValue: true,
-      description: 'Validate Compose/Nginx configs and build BE/FE/AI Docker images when Docker daemon is reachable'
-    )
-    booleanParam(
-      name: 'REQUIRE_DOCKER',
-      defaultValue: false,
-      description: 'Fail pipeline if Docker daemon is unavailable on the Jenkins agent'
-    )
-    booleanParam(
-      name: 'STRICT_FRONTEND_LINT',
-      defaultValue: false,
-      description: 'Fail pipeline when frontend ESLint reports errors (uncheck to warn only)'
-    )
     choice(
-      name: 'DEPLOY_ENV',
-      choices: ['none', 'dev', 'staging', 'prod'],
-      description: 'Target environment to deploy via Docker Compose after CI passes (none = CI only)'
+      name: 'DEPLOY_MODE',
+      choices: ['auto (staging -> approve prod)', 'ci-only', 'staging-only', 'prod-only'],
+      description: 'auto: tu dong test + build + deploy Staging khi merge PR vao dev/develop, sau do cho duyet tay len Prod'
     )
     string(
       name: 'SECRETS_DIR',
       defaultValue: 'D:/Study/ĐA Học Máy Nâng Cao/BrainMemo-Secrets',
-      description: 'Directory containing .env.{dev,staging,production} and appsettings.*.json'
+      description: 'Thu muc chua .env.staging, appsettings.Staging.json, .env.production, appsettings.Production.json'
+    )
+    string(
+      name: 'STAGING_URL',
+      defaultValue: 'http://127.0.0.1:8088',
+      description: 'URL de smoke check Staging sau khi deploy'
+    )
+    booleanParam(
+      name: 'RUN_MINIO_INTEGRATION_TESTS',
+      defaultValue: true,
+      description: 'Bat MinIO tam tu infra/docker-compose.dev.yml de chay BE MinIO integration tests'
+    )
+    booleanParam(
+      name: 'BUILD_DOCKER_IMAGES',
+      defaultValue: true,
+      description: 'Kiem tra Compose/Nginx va build Docker images cho toan ung dung'
+    )
+    booleanParam(
+      name: 'REQUIRE_DOCKER',
+      defaultValue: true,
+      description: 'Fail pipeline neu Docker CLI hoac Docker daemon khong kha dung tren agent'
+    )
+    booleanParam(
+      name: 'STRICT_FRONTEND_LINT',
+      defaultValue: false,
+      description: 'Fail pipeline neu frontend ESLint co loi (bo chon de chi canh bao)'
     )
   }
 
@@ -51,255 +55,370 @@ pipeline {
   }
 
   stages {
-    stage('Preflight') {
-      steps {
-        script {
-          sh '''
-            set -eu
-            echo "Node: $(node --version)"
-            echo "pnpm (corepack): $(corepack pnpm --version)"
-            echo ".NET SDK: $(dotnet --version)"
-          '''
+    stage('CI: Test & Build Images') {
+      agent any
+      options {
+        timeout(time: 30, unit: 'MINUTES')
+      }
+      stages {
+        stage('Preflight') {
+          steps {
+            script {
+              def rawBranch = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: '').replaceFirst('^origin/', '')
+              env.RESOLVED_BRANCH = rawBranch
+              env.IS_DEV_BRANCH = (rawBranch in ['dev', 'develop']) ? 'true' : 'false'
 
-          def dockerStatus = sh(
-            script: 'command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1',
-            returnStatus: true
-          )
-          env.DOCKER_AVAILABLE = (dockerStatus == 0) ? 'true' : 'false'
+              if (params.DEPLOY_MODE == 'staging-only') {
+                env.SHOULD_DEPLOY_STAGING = 'true'
+                env.SHOULD_PROMPT_PROD = 'false'
+                env.SHOULD_DEPLOY_PROD = 'false'
+              } else if (params.DEPLOY_MODE == 'prod-only') {
+                env.SHOULD_DEPLOY_STAGING = 'false'
+                env.SHOULD_PROMPT_PROD = 'false'
+                env.SHOULD_DEPLOY_PROD = 'true'
+              } else if (params.DEPLOY_MODE == 'auto (staging -> approve prod)' && env.IS_DEV_BRANCH == 'true') {
+                env.SHOULD_DEPLOY_STAGING = 'true'
+                env.SHOULD_PROMPT_PROD = 'true'
+                env.SHOULD_DEPLOY_PROD = 'false'
+              } else {
+                env.SHOULD_DEPLOY_STAGING = 'false'
+                env.SHOULD_PROMPT_PROD = 'false'
+                env.SHOULD_DEPLOY_PROD = 'false'
+              }
 
-          if (env.DOCKER_AVAILABLE == 'true') {
-            sh '''
-              set -eu
-              docker --version
-              docker compose version
-            '''
-          } else if (params.REQUIRE_DOCKER) {
-            error('REQUIRE_DOCKER=true but Docker CLI or daemon is unavailable on this agent.')
-          } else {
-            echo 'Docker daemon not reachable; Docker-backed stages (MinIO integration tests and image builds) will be skipped.'
+              echo "Branch: ${env.RESOLVED_BRANCH ?: 'unknown'} | IS_DEV_BRANCH=${env.IS_DEV_BRANCH}"
+              echo "DEPLOY_MODE=${params.DEPLOY_MODE} | IMAGE_TAG=${env.IMAGE_TAG}"
+              echo "Plan -> Staging=${env.SHOULD_DEPLOY_STAGING}, PromptProd=${env.SHOULD_PROMPT_PROD}, DirectProd=${env.SHOULD_DEPLOY_PROD}"
+
+              sh '''
+                set -eu
+                echo "Node: $(node --version)"
+                echo "pnpm (corepack): $(corepack pnpm --version)"
+                echo ".NET SDK: $(dotnet --version)"
+              '''
+
+              def dockerStatus = sh(
+                script: 'command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1',
+                returnStatus: true
+              )
+              env.DOCKER_AVAILABLE = (dockerStatus == 0) ? 'true' : 'false'
+
+              if (env.DOCKER_AVAILABLE == 'true') {
+                sh '''
+                  set -eu
+                  docker --version
+                  docker compose version
+                '''
+              } else if (params.REQUIRE_DOCKER) {
+                error('REQUIRE_DOCKER=true nhung Docker CLI hoac Docker daemon khong kha dung tren Jenkins agent.')
+              } else {
+                echo 'Docker daemon khong kha dung; cac buoc Docker (MinIO test, build image, deploy) se bi bo qua.'
+              }
+            }
           }
         }
-      }
-    }
 
-    stage('Workspace Install (pnpm)') {
-      steps {
-        sh '''
-          set -eu
-          # Avoid `corepack enable` because non-root Jenkins users may lack write access to system bin dirs.
-          corepack pnpm install --frozen-lockfile
-        '''
-      }
-    }
-
-    stage('OpenAPI Bundle & Lint') {
-      steps {
-        sh '''
-          set -eu
-          corepack pnpm --filter tools test
-          corepack pnpm --filter tools openapi:check
-          corepack pnpm --filter tools openapi:lint
-        '''
-      }
-    }
-
-    stage('Frontend Quality & Build') {
-      steps {
-        script {
-          if (params.STRICT_FRONTEND_LINT) {
+        stage('Workspace Install (pnpm)') {
+          steps {
             sh '''
               set -eu
-              corepack pnpm --filter frontend lint
-            '''
-          } else {
-            sh '''
-              set -eu
-              corepack pnpm --filter frontend lint || echo "WARN: frontend lint reported issues (continuing because STRICT_FRONTEND_LINT=false)"
+              # Tranh `corepack enable` vi Jenkins user thuong khong co quyen ghi vao /usr/local/bin.
+              corepack pnpm install --frozen-lockfile
             '''
           }
         }
-        sh '''
-          set -eu
-          corepack pnpm --filter frontend typecheck
-          corepack pnpm --filter frontend test
-          corepack pnpm --filter frontend build
-        '''
-      }
-    }
 
-    stage('Backend Build & Unit/Architecture Tests') {
-      steps {
-        sh '''
-          set -eu
-          dotnet restore backend/BrainMemo.sln
-          dotnet build backend/BrainMemo.sln --configuration Release --no-restore
-          dotnet test backend/BrainMemo.sln \
-            --configuration Release \
-            --no-build \
-            --filter "FullyQualifiedName!~MinioIntegrationTests" \
-            --results-directory TestResults \
-            --logger "trx;LogFileName=backend-unit.trx"
-        '''
-      }
-    }
+        stage('OpenAPI Bundle & Lint') {
+          steps {
+            sh '''
+              set -eu
+              corepack pnpm --filter tools test
+              corepack pnpm --filter tools openapi:check
+              corepack pnpm --filter tools openapi:lint
+            '''
+          }
+        }
 
-    stage('Backend MinIO Integration Tests') {
-      when {
-        expression { return params.RUN_MINIO_INTEGRATION_TESTS && env.DOCKER_AVAILABLE == 'true' }
-      }
-      steps {
-        sh '''
-          set -eu
-          docker compose -f infra/docker-compose.dev.yml up -d --wait minio
-          docker compose -f infra/docker-compose.dev.yml up --exit-code-from minio-init minio-init
+        stage('Frontend Quality & Build') {
+          steps {
+            script {
+              if (params.STRICT_FRONTEND_LINT) {
+                sh '''
+                  set -eu
+                  corepack pnpm --filter frontend lint
+                '''
+              } else {
+                sh '''
+                  set -eu
+                  corepack pnpm --filter frontend lint || echo "WARN: frontend lint co canh bao/loi (tiep tuc vi STRICT_FRONTEND_LINT=false)"
+                '''
+              }
+            }
+            sh '''
+              set -eu
+              corepack pnpm --filter frontend typecheck
+              corepack pnpm --filter frontend test
+              corepack pnpm --filter frontend build
+            '''
+          }
+        }
 
-          S3_ENDPOINT="http://127.0.0.1:${MINIO_API_PORT:-9000}"
-          if command -v curl >/dev/null 2>&1 && ! curl -fsS "${S3_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then
-            MINIO_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q minio)"
-            MINIO_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MINIO_CID}" 2>/dev/null || true)"
-            if [ -n "${MINIO_IP}" ]; then
-              S3_ENDPOINT="http://${MINIO_IP}:9000"
-            fi
-          fi
+        stage('Backend Build & Unit/Architecture Tests') {
+          steps {
+            sh '''
+              set -eu
+              dotnet restore backend/BrainMemo.sln
+              dotnet build backend/BrainMemo.sln --configuration Release --no-restore
+              dotnet test backend/BrainMemo.sln \
+                --configuration Release \
+                --no-build \
+                --filter "FullyQualifiedName!~MinioIntegrationTests" \
+                --results-directory TestResults \
+                --logger "trx;LogFileName=backend-unit.trx"
+            '''
+          }
+        }
 
-          export S3__Endpoint="${S3_ENDPOINT}"
-          export S3__AccessKey="${MINIO_ROOT_USER:-brainmemo_minio}"
-          export S3__SecretKey="${MINIO_ROOT_PASSWORD:-brainmemo_minio_dev_pw}"
-          export S3__Bucket="${MINIO_BUCKET:-brainmemo-media}"
-          export S3__ForcePathStyle="true"
+        stage('Backend MinIO Integration Tests') {
+          when {
+            expression { return params.RUN_MINIO_INTEGRATION_TESTS && env.DOCKER_AVAILABLE == 'true' }
+          }
+          steps {
+            sh '''
+              set -eu
+              docker compose -f infra/docker-compose.dev.yml up -d --wait minio
+              docker compose -f infra/docker-compose.dev.yml up --exit-code-from minio-init minio-init
 
-          dotnet test backend/tests/WebApi.Tests/WebApi.Tests.csproj \
-            --configuration Release \
-            --no-build \
-            --filter "FullyQualifiedName~MinioIntegrationTests" \
-            --results-directory TestResults \
-            --logger "trx;LogFileName=backend-minio.trx"
-        '''
+              S3_ENDPOINT="http://127.0.0.1:${MINIO_API_PORT:-9000}"
+              if command -v curl >/dev/null 2>&1 && ! curl -fsS "${S3_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then
+                MINIO_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q minio)"
+                MINIO_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MINIO_CID}" 2>/dev/null || true)"
+                if [ -n "${MINIO_IP}" ]; then
+                  S3_ENDPOINT="http://${MINIO_IP}:9000"
+                fi
+              fi
+
+              export S3__Endpoint="${S3_ENDPOINT}"
+              export S3__AccessKey="${MINIO_ROOT_USER:-brainmemo_minio}"
+              export S3__SecretKey="${MINIO_ROOT_PASSWORD:-brainmemo_minio_dev_pw}"
+              export S3__Bucket="${MINIO_BUCKET:-brainmemo-media}"
+              export S3__ForcePathStyle="true"
+
+              dotnet test backend/tests/WebApi.Tests/WebApi.Tests.csproj \
+                --configuration Release \
+                --no-build \
+                --filter "FullyQualifiedName~MinioIntegrationTests" \
+                --results-directory TestResults \
+                --logger "trx;LogFileName=backend-minio.trx"
+            '''
+          }
+          post {
+            always {
+              sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans || true'
+            }
+          }
+        }
+
+        stage('AI Service Verification') {
+          steps {
+            sh '''
+              set -eu
+              if [ ! -d ai-service/app ]; then
+                echo "ai-service/app directory not found; skipping Python verification."
+                exit 0
+              fi
+
+              if command -v python3 >/dev/null 2>&1; then
+                PYTHON_BIN=python3
+              elif command -v python >/dev/null 2>&1; then
+                PYTHON_BIN=python
+              else
+                PYTHON_BIN=""
+              fi
+
+              if [ -n "${PYTHON_BIN}" ]; then
+                "${PYTHON_BIN}" -m compileall -q ai-service/app
+                if ls ai-service/tests/test_*.py ai-service/tests/*_test.py >/dev/null 2>&1; then
+                  "${PYTHON_BIN}" -m pytest ai-service/tests
+                else
+                  echo "ai-service has no pytest test files yet; compileall passed."
+                fi
+              else
+                echo "Python runtime not installed on Jenkins agent; skipping local Python check."
+              fi
+            '''
+          }
+        }
+
+        stage('Infra Config & Docker Image Builds') {
+          when {
+            expression { return params.BUILD_DOCKER_IMAGES && env.DOCKER_AVAILABLE == 'true' }
+          }
+          environment {
+            DOCKER_BUILDKIT = '1'
+          }
+          steps {
+            sh '''
+              set -eu
+              docker compose -f infra/docker-compose.dev.yml config --quiet
+              docker compose --env-file infra/env/.env.example -f infra/docker-compose.yml -f infra/docker-compose.staging.yml config --quiet
+              docker compose --env-file infra/env/.env.example -f infra/docker-compose.prod.yml config --quiet
+              docker run --rm -i nginx:1.27-alpine sh -c 'cat > /etc/nginx/nginx.conf && nginx -t' < infra/nginx/nginx.conf
+
+              docker build -f backend/Dockerfile -t "brainmemo-webapi:${IMAGE_TAG}" backend
+              docker build -f frontend/Dockerfile \
+                --build-arg VITE_API_BASE_URL=/api/v1 \
+                --build-arg VITE_USE_MOCK=false \
+                -t "brainmemo-frontend:${IMAGE_TAG}" .
+
+              if [ -f ai-service/Dockerfile ]; then
+                docker build -f ai-service/Dockerfile -t "brainmemo-ai-service:${IMAGE_TAG}" ai-service
+              else
+                echo "ai-service/Dockerfile not found; skipping ai-service Docker build."
+              fi
+            '''
+          }
+        }
       }
       post {
         always {
-          sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans || true'
+          script {
+            if (env.DOCKER_AVAILABLE == 'true') {
+              sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans >/dev/null 2>&1 || true'
+            }
+          }
+          archiveArtifacts artifacts: 'TestResults/*.trx', allowEmptyArchive: true
         }
       }
     }
 
-    stage('AI Service Verification') {
-      steps {
-        sh '''
-          set -eu
-          if [ ! -d ai-service/app ]; then
-            echo "ai-service/app directory not found; skipping Python verification."
-            exit 0
-          fi
-
-          if command -v python3 >/dev/null 2>&1; then
-            PYTHON_BIN=python3
-          elif command -v python >/dev/null 2>&1; then
-            PYTHON_BIN=python
-          else
-            PYTHON_BIN=""
-          fi
-
-          if [ -n "${PYTHON_BIN}" ]; then
-            "${PYTHON_BIN}" -m compileall -q ai-service/app
-            if ls ai-service/tests/test_*.py ai-service/tests/*_test.py >/dev/null 2>&1; then
-              "${PYTHON_BIN}" -m pytest ai-service/tests
-            else
-              echo "ai-service has no pytest test files yet (stub); compileall passed."
-            fi
-          else
-            echo "Python runtime not installed on Jenkins agent; ai-service is built/verified via Docker."
-          fi
-        '''
+    stage('Deploy to Staging') {
+      agent any
+      options {
+        timeout(time: 15, unit: 'MINUTES')
       }
-    }
-
-    stage('Infra Config & Docker Image Builds') {
       when {
-        expression { return params.BUILD_DOCKER_IMAGES && env.DOCKER_AVAILABLE == 'true' }
-      }
-      environment {
-        DOCKER_BUILDKIT = '1'
-      }
-      steps {
-        sh '''
-          set -eu
-          docker compose -f infra/docker-compose.dev.yml config --quiet
-          docker compose --env-file infra/env/.env.example -f infra/docker-compose.yml -f infra/docker-compose.staging.yml config --quiet
-          docker compose --env-file infra/env/.env.example -f infra/docker-compose.prod.yml config --quiet
-          docker run --rm -i nginx:1.27-alpine sh -c 'cat > /etc/nginx/nginx.conf && nginx -t' < infra/nginx/nginx.conf
-
-          docker build -f backend/Dockerfile -t "brainmemo-webapi:${IMAGE_TAG}" backend
-          docker build -f frontend/Dockerfile \
-            --build-arg VITE_API_BASE_URL=/api/v1 \
-            --build-arg VITE_USE_MOCK=false \
-            -t "brainmemo-frontend:${IMAGE_TAG}" .
-
-          if [ -f ai-service/Dockerfile ]; then
-            docker build -f ai-service/Dockerfile -t "brainmemo-ai-service:${IMAGE_TAG}" ai-service
-          else
-            echo "ai-service/Dockerfile not found; skipping ai-service Docker build."
-          fi
-        '''
-      }
-    }
-
-    stage('Deploy') {
-      when {
-        expression { return params.DEPLOY_ENV != 'none' && env.DOCKER_AVAILABLE == 'true' }
+        expression { return env.SHOULD_DEPLOY_STAGING == 'true' && env.DOCKER_AVAILABLE == 'true' }
       }
       steps {
         script {
-          withEnv(["DEPLOY_ENV=${params.DEPLOY_ENV}", "SECRETS_DIR=${params.SECRETS_DIR}"]) {
+          withEnv([
+            "SECRETS_DIR=${params.SECRETS_DIR}",
+            "STAGING_URL=${params.STAGING_URL}"
+          ]) {
             sh '''
               set -eu
-              case "${DEPLOY_ENV}" in
-                dev)
-                  export COMPOSE_PROJECT_NAME="brainmemo"
-                  ENV_FILE="${SECRETS_DIR}/.env.dev"
-                  [ -f "${ENV_FILE}" ] || ENV_FILE=".env"
-                  COMPOSE_ARGS="-f infra/docker-compose.dev.yml"
-                  ;;
-                staging)
-                  export COMPOSE_PROJECT_NAME="brainmemo-staging"
-                  ENV_FILE="${SECRETS_DIR}/.env.staging"
-                  [ -f "${ENV_FILE}" ] || ENV_FILE=".env.staging"
-                  COMPOSE_ARGS="-f infra/docker-compose.yml -f infra/docker-compose.staging.yml"
-                  ;;
-                prod)
-                  export COMPOSE_PROJECT_NAME="brainmemo-prod"
-                  ENV_FILE="${SECRETS_DIR}/.env.production"
-                  [ -f "${ENV_FILE}" ] || ENV_FILE=".env.production"
-                  COMPOSE_ARGS="-f infra/docker-compose.prod.yml"
-                  ;;
-                *)
-                  echo "Unsupported DEPLOY_ENV: ${DEPLOY_ENV}"
-                  exit 1
-                  ;;
-              esac
+              export COMPOSE_PROJECT_NAME="brainmemo-staging"
+              ENV_FILE="${SECRETS_DIR}/.env.staging"
+              APPSETTINGS_FILE="${SECRETS_DIR}/appsettings.Staging.json"
 
               if [ ! -f "${ENV_FILE}" ]; then
-                echo "Missing env file '${ENV_FILE}' inside Jenkins agent. Mount BrainMemo-Secrets into the Jenkins container or set SECRETS_DIR."
+                echo "ERROR: Thieu file secrets '${ENV_FILE}'."
+                echo "Hay tao tu infra/env/.env.staging.example hoac mount thu muc BrainMemo-Secrets vao Jenkins."
                 exit 1
               fi
 
-              docker compose --env-file "${ENV_FILE}" ${COMPOSE_ARGS} up -d --build
+              if [ ! -f "${APPSETTINGS_FILE}" ]; then
+                echo "ERROR: Thieu file '${APPSETTINGS_FILE}'."
+                echo "Hay copy infra/env/appsettings.Staging.json.example thanh '${APPSETTINGS_FILE}' va dien secrets."
+                exit 1
+              fi
+
+              echo "Deploying Staging with IMAGE_TAG=${IMAGE_TAG} and SECRETS_DIR=${SECRETS_DIR}..."
+              docker compose --env-file "${ENV_FILE}" \
+                -f infra/docker-compose.yml \
+                -f infra/docker-compose.staging.yml \
+                up -d --no-build --wait mysql minio mailpit webapi frontend nginx
+
+              docker compose --env-file "${ENV_FILE}" \
+                -f infra/docker-compose.yml \
+                -f infra/docker-compose.staging.yml \
+                up --no-build --exit-code-from minio-init minio-init
+
+              if command -v curl >/dev/null 2>&1; then
+                echo "Running Staging smoke checks at ${STAGING_URL}..."
+                curl -fsS "${STAGING_URL}/nginx-health" >/dev/null
+                curl -fsS "${STAGING_URL}/health"
+                echo ""
+              else
+                echo "curl khong co san tren agent; bo qua smoke check HTTP."
+              fi
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Manual Test & Approve Production') {
+      when {
+        expression { return env.SHOULD_PROMPT_PROD == 'true' && env.DOCKER_AVAILABLE == 'true' }
+      }
+      steps {
+        script {
+          timeout(time: 7, unit: 'DAYS') {
+            input(
+              message: "Staging da deploy thanh cong (${params.STAGING_URL}, IMAGE_TAG=${env.IMAGE_TAG}). Hay test tay tren Staging; neu on het hay bam 'Deploy to Prod'.",
+              ok: 'Deploy to Prod'
+            )
+          }
+          env.SHOULD_DEPLOY_PROD = 'true'
+        }
+      }
+    }
+
+    stage('Deploy to Production') {
+      agent any
+      options {
+        timeout(time: 15, unit: 'MINUTES')
+      }
+      when {
+        expression { return env.SHOULD_DEPLOY_PROD == 'true' && env.DOCKER_AVAILABLE == 'true' }
+      }
+      steps {
+        script {
+          withEnv([
+            "SECRETS_DIR=${params.SECRETS_DIR}"
+          ]) {
+            sh '''
+              set -eu
+              export COMPOSE_PROJECT_NAME="brainmemo-prod"
+              ENV_FILE="${SECRETS_DIR}/.env.production"
+              APPSETTINGS_FILE="${SECRETS_DIR}/appsettings.Production.json"
+
+              if [ ! -f "${ENV_FILE}" ]; then
+                echo "ERROR: Thieu file secrets '${ENV_FILE}'."
+                echo "Hay tao tu infra/env/.env.prod.example va dien secrets Production."
+                exit 1
+              fi
+
+              if [ ! -f "${APPSETTINGS_FILE}" ]; then
+                echo "ERROR: Thieu file '${APPSETTINGS_FILE}'."
+                exit 1
+              fi
+
+              if [ ! -f "infra/certs/origin.pem" ] || [ ! -f "infra/certs/origin.key" ]; then
+                echo "ERROR: Thieu SSL cert 'infra/certs/origin.pem' hoac 'infra/certs/origin.key' cho Nginx Production."
+                exit 1
+              fi
+
+              echo "Deploying Production with IMAGE_TAG=${IMAGE_TAG} and SECRETS_DIR=${SECRETS_DIR}..."
+              docker compose --env-file "${ENV_FILE}" \
+                -f infra/docker-compose.prod.yml \
+                up -d --no-build --wait mysql minio webapi frontend nginx
+
+              docker compose --env-file "${ENV_FILE}" \
+                -f infra/docker-compose.prod.yml \
+                up --no-build --exit-code-from minio-init minio-init
+
+              if command -v curl >/dev/null 2>&1; then
+                echo "Running Production Nginx health check..."
+                curl -fsS "http://127.0.0.1/nginx-health"
+                echo ""
+              fi
             '''
           }
         }
       }
     }
   }
-
-  post {
-    always {
-      script {
-        if (env.DOCKER_AVAILABLE == 'true') {
-          sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans >/dev/null 2>&1 || true'
-        }
-      }
-      archiveArtifacts artifacts: 'TestResults/*.trx', allowEmptyArchive: true
-    }
-  }
 }
-
