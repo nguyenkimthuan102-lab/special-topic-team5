@@ -35,7 +35,7 @@
 | T-S3-BE-01 | DONE | Antigravity (BE) | feat/T-S3-BE-01-content-drafting | Content Domain, Resource Library & Drafting (Batched): 15 bảng cnt_*, quản lý tài nguyên, CRUD chương, lưu nháp với khóa lạc quan (409 VERSION_CONFLICT), 7 loại Block, HTML sanitize, bảo mật snapshot không đáp án (61/61 tests pass) |
 | T-S3-BE-02 | DONE | Antigravity (BE) | feat/T-S3-BE-02-publishing-contracts | Publishing, Version History & Contracts (Batched): Đăng tải chương (kiểm tra điều kiện 3.6.6.3, sinh cnt_published_block), lịch sử phiên bản (phân trang DESC), khôi phục bản nháp từ lịch sử (an toàn tham chiếu, giữ nguyên trạng thái xuất bản), event ChapterPublished/ChapterDeleted qua IEventBus, contracts truy vấn nội dung xuất bản (84/84 tests pass) |
 | T-S3-BE-03 | TODO | – | – | – |
-| T-S3-FE-01 | TODO | – | – | – |
+| T-S3-FE-01 | DONE | Antigravity (FE) | feat/T-S3-FE-01-content-editor-suite | FE Content Editor Suite (Batched): SCR-CNT-01, 02, 03, 07 (10 loại block, khóa lạc quan 409, quản lý tài nguyên DEC-05, lịch sử phiên bản, 17/17 tests pass) |
 | T-S3-FE-02 | TODO | – | – | – |
 | T-S3-INT-01 | TODO | – | – | – |
 | T-S4-BE-01 | TODO | – | – | – |
