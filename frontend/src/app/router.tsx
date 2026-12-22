@@ -20,10 +20,17 @@ import {
   CourseManagementLayout,
   CourseManagementHomePage,
   CourseOverviewPage,
+  CourseStudentsPage,
+  CourseAccessPage,
 } from '@/features/course';
+import {
+  LearningPlayerPage,
+  MyBookmarksPage,
+} from '@/features/learning';
 import {
   ChapterListPage,
   ChapterEditorPage,
+  ChapterVersionHistoryPage,
   ResourceManagementPage,
 } from '@/features/content';
 import { RequireAdmin, RequireAuth, RequireVerifiedEmail } from './guards';
@@ -56,6 +63,14 @@ export const appRoutes: RouteObject[] = [
           {
             path: '/courses/:courseId',
             element: <CourseDetailPage />,
+          },
+          {
+            path: '/courses/:courseId/learn',
+            element: <LearningPlayerPage />,
+          },
+          {
+            path: '/courses/:courseId/learn/:chapterId',
+            element: <LearningPlayerPage />,
           },
           {
             path: '/users/:userId',
@@ -93,13 +108,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: '/me/bookmarks',
-            element: (
-              <RouteStubPage
-                screenCode="SCR-LRN-07"
-                title="Khóa học đã lưu (Bookmark)"
-                description="Danh sách khóa học được bạn đánh dấu."
-              />
-            ),
+            element: <MyBookmarksPage />,
           },
           {
             path: '/notifications',
@@ -171,6 +180,14 @@ export const appRoutes: RouteObject[] = [
             element: <CourseOverviewPage />,
           },
           {
+            path: '/courses/:courseId/manage/students',
+            element: <CourseStudentsPage />,
+          },
+          {
+            path: '/courses/:courseId/manage/access',
+            element: <CourseAccessPage />,
+          },
+          {
             path: '/courses/:courseId/manage/content',
             element: <ChapterListPage />,
           },
@@ -184,7 +201,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: '/courses/:courseId/manage/content/:chapterId/versions',
-            element: <ChapterEditorPage />,
+            element: <ChapterVersionHistoryPage />,
           },
           {
             path: '/courses/:courseId/manage/resources',
