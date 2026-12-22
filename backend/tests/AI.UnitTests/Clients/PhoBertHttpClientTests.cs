@@ -449,7 +449,23 @@ public sealed class PhoBertHttpClientTests
     }
 
     [Fact]
-    public async Task ModerateBatchAsync_ResponseCardinalityMismatch_ThrowsInvalidSchema()
+    public async Task ModerateAsync_MismatchedCommentId_ThrowsInvalidSchemaWithoutRetry()
+    {
+        (PhoBertHttpClient client, RecordingHttpMessageHandler handler, RecordingRetryDelay delays, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, ValidModerationJson("c_other"))),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException ex = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client.ModerateAsync(new PhoBertModerationRequest("c_expected", "xin chào")));
+
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, ex.FailureKind);
+        Assert.False(ex.IsTransient);
+        Assert.Equal(1, handler.CallCount);
+        Assert.Empty(delays.Delays);
+    }
+
+    [Fact]
+    public async Task ModerateBatchAsync_MissingCommentIdInResponse_ThrowsInvalidSchema()
     {
         PhoBertModerationRequest[] batch =
         [
@@ -459,8 +475,9 @@ public sealed class PhoBertHttpClientTests
 
         string singleItemArray = "[" + ValidModerationJson("c_1") + "]";
 
-        (PhoBertHttpClient client, RecordingHttpMessageHandler handler, _, _) = CreateClient(
-            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, singleItemArray)));
+        (PhoBertHttpClient client, RecordingHttpMessageHandler handler, RecordingRetryDelay delays, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, singleItemArray)),
+            options => options.MaxRetries = 3);
 
         PhoBertClientException ex = await Assert.ThrowsAsync<PhoBertClientException>(() =>
             client.ModerateBatchAsync(batch));
@@ -468,6 +485,188 @@ public sealed class PhoBertHttpClientTests
         Assert.Equal(PhoBertFailureKind.InvalidSchema, ex.FailureKind);
         Assert.False(ex.IsTransient);
         Assert.Equal(1, handler.CallCount);
+        Assert.Empty(delays.Delays);
+    }
+
+    [Fact]
+    public async Task ModerateBatchAsync_ExtraCommentIdInResponse_ThrowsInvalidSchema()
+    {
+        PhoBertModerationRequest[] batch =
+        [
+            new PhoBertModerationRequest("c_1", "Bình luận 1"),
+            new PhoBertModerationRequest("c_2", "Bình luận 2"),
+        ];
+
+        string extraItemArray = "["
+            + ValidModerationJson("c_1") + ","
+            + ValidModerationJson("c_2") + ","
+            + ValidModerationJson("c_extra")
+            + "]";
+
+        (PhoBertHttpClient client, RecordingHttpMessageHandler handler, RecordingRetryDelay delays, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, extraItemArray)),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException ex = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client.ModerateBatchAsync(batch));
+
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, ex.FailureKind);
+        Assert.False(ex.IsTransient);
+        Assert.Equal(1, handler.CallCount);
+        Assert.Empty(delays.Delays);
+    }
+
+    [Fact]
+    public async Task ModerateBatchAsync_DuplicateCommentIdInResponse_ThrowsInvalidSchema()
+    {
+        PhoBertModerationRequest[] batch =
+        [
+            new PhoBertModerationRequest("c_1", "Bình luận 1"),
+            new PhoBertModerationRequest("c_2", "Bình luận 2"),
+        ];
+
+        string duplicateIdArray = "["
+            + ValidModerationJson("c_1") + ","
+            + ValidModerationJson("c_1")
+            + "]";
+
+        (PhoBertHttpClient client, RecordingHttpMessageHandler handler, RecordingRetryDelay delays, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, duplicateIdArray)),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException ex = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client.ModerateBatchAsync(batch));
+
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, ex.FailureKind);
+        Assert.False(ex.IsTransient);
+        Assert.Equal(1, handler.CallCount);
+        Assert.Empty(delays.Delays);
+    }
+
+    [Fact]
+    public async Task ModerateBatchAsync_MismatchedOrSwappedCommentIds_ThrowsInvalidSchema()
+    {
+        PhoBertModerationRequest[] batch =
+        [
+            new PhoBertModerationRequest("c_1", "Bình luận 1"),
+            new PhoBertModerationRequest("c_2", "Bình luận 2"),
+        ];
+
+        // Case 1: unknown/mismatched ID replacing c_2
+        string unknownIdArray = "["
+            + ValidModerationJson("c_1") + ","
+            + ValidModerationJson("c_999")
+            + "]";
+
+        (PhoBertHttpClient client1, RecordingHttpMessageHandler handler1, RecordingRetryDelay delays1, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, unknownIdArray)),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException exUnknown = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client1.ModerateBatchAsync(batch));
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, exUnknown.FailureKind);
+        Assert.False(exUnknown.IsTransient);
+        Assert.Equal(1, handler1.CallCount);
+        Assert.Empty(delays1.Delays);
+
+        // Case 2: swapped order (c_2 returned before c_1)
+        string swappedOrderArray = "["
+            + ValidModerationJson("c_2") + ","
+            + ValidModerationJson("c_1")
+            + "]";
+
+        (PhoBertHttpClient client2, RecordingHttpMessageHandler handler2, RecordingRetryDelay delays2, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, swappedOrderArray)),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException exSwapped = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client2.ModerateBatchAsync(batch));
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, exSwapped.FailureKind);
+        Assert.False(exSwapped.IsTransient);
+        Assert.Equal(1, handler2.CallCount);
+        Assert.Empty(delays2.Delays);
+    }
+
+    [Fact]
+    public async Task ModerateBatchAsync_BlankOrMissingCommentIdInResponse_ThrowsInvalidSchemaWithoutRetry()
+    {
+        PhoBertModerationRequest[] batch =
+        [
+            new PhoBertModerationRequest("c_1", "Bình luận 1"),
+            new PhoBertModerationRequest("c_2", "Bình luận 2"),
+        ];
+
+        // Case 1: whitespace-only comment_id
+        string blankIdArray = "["
+            + ValidModerationJson("c_1") + ","
+            + ValidModerationJson("   ")
+            + "]";
+
+        (PhoBertHttpClient client1, RecordingHttpMessageHandler handler1, RecordingRetryDelay delays1, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, blankIdArray)),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException exBlank = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client1.ModerateBatchAsync(batch));
+
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, exBlank.FailureKind);
+        Assert.False(exBlank.IsTransient);
+        Assert.Equal(1, handler1.CallCount);
+        Assert.Empty(delays1.Delays);
+
+        // Case 2: comment_id property omitted completely
+        const string omittedIdItem = """
+        {
+          "model_version": "phobert-v2-mod-0.3.1-dual-sarcasm",
+          "action": "KEEP",
+          "recommended_action": "KEEP",
+          "is_violation": false,
+          "auto_hide": false,
+          "notify_admin": false,
+          "violation_score": 0.05,
+          "predicted_label": "CLEAN",
+          "calibrated_probs": { "CLEAN": 0.95, "OFFENSIVE": 0.03, "HATE": 0.02 },
+          "trigger_layer": "phobert_onnx+lexical_ensemble",
+          "reason": "Clean comment.",
+          "latency_ms": 9.8,
+          "attitude_flag": false
+        }
+        """;
+        string missingPropArray = "[" + ValidModerationJson("c_1") + "," + omittedIdItem + "]";
+
+        (PhoBertHttpClient client2, RecordingHttpMessageHandler handler2, RecordingRetryDelay delays2, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, missingPropArray)),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException exOmitted = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client2.ModerateBatchAsync(batch));
+
+        Assert.Equal(PhoBertFailureKind.InvalidSchema, exOmitted.FailureKind);
+        Assert.False(exOmitted.IsTransient);
+        Assert.Equal(1, handler2.CallCount);
+        Assert.Empty(delays2.Delays);
+    }
+
+    [Fact]
+    public async Task ModerateBatchAsync_DuplicateCommentIdsInRequest_RejectsLocallyWithInvalidInput()
+    {
+        PhoBertModerationRequest[] duplicateRequestBatch =
+        [
+            new PhoBertModerationRequest("c_dup", "Bình luận 1"),
+            new PhoBertModerationRequest("c_dup", "Bình luận 2"),
+        ];
+
+        (PhoBertHttpClient client, RecordingHttpMessageHandler handler, RecordingRetryDelay delays, _) = CreateClient(
+            (_, _, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, "[]")),
+            options => options.MaxRetries = 3);
+
+        PhoBertClientException ex = await Assert.ThrowsAsync<PhoBertClientException>(() =>
+            client.ModerateBatchAsync(duplicateRequestBatch));
+
+        Assert.Equal(PhoBertFailureKind.InvalidInput, ex.FailureKind);
+        Assert.False(ex.IsTransient);
+        Assert.Equal(0, handler.CallCount);
+        Assert.Empty(delays.Delays);
     }
 
     [Theory]

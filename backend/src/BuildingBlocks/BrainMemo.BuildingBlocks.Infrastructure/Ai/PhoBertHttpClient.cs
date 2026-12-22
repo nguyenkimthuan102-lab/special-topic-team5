@@ -86,6 +86,13 @@ public sealed class PhoBertHttpClient : IPhoBertClient
 
         WireModerationResult wire = DeserializeStrict<WireModerationResult>(body, ModerateEndpoint);
         PhoBertModerationResult result = ValidateAndMapModerationResult(wire, ModerateEndpoint);
+        if (!string.Equals(result.CommentId, request.CommentId, StringComparison.Ordinal))
+        {
+            throw CreateContractError(
+                PhoBertFailureKind.InvalidSchema,
+                ModerateEndpoint,
+                $"PhoBERT /{ModerateEndpoint} returned a mismatched comment_id.");
+        }
 
         _logger.LogInformation(
             "PhoBERT moderation completed on /{Endpoint}: action={Action}, label={PredictedLabel}, trigger={TriggerLayer}, score={ViolationScore}, model={ModelVersion}, latencyMs={LatencyMs}.",
@@ -117,19 +124,14 @@ public sealed class PhoBertHttpClient : IPhoBertClient
             ct).ConfigureAwait(false);
 
         List<WireModerationResult> wireItems = DeserializeStrict<List<WireModerationResult>>(body, ModerateBatchEndpoint);
-        if (wireItems.Count != requests.Count)
-        {
-            throw CreateContractError(
-                PhoBertFailureKind.InvalidSchema,
-                ModerateBatchEndpoint,
-                $"PhoBERT /{ModerateBatchEndpoint} returned {wireItems.Count.ToString(CultureInfo.InvariantCulture)} items for batch size {requests.Count.ToString(CultureInfo.InvariantCulture)}.");
-        }
 
         PhoBertModerationResult[] results = new PhoBertModerationResult[wireItems.Count];
         for (int i = 0; i < wireItems.Count; i++)
         {
             results[i] = ValidateAndMapModerationResult(wireItems[i], ModerateBatchEndpoint);
         }
+
+        ValidateBatchCommentIdCorrelation(requests, results);
 
         _logger.LogInformation(
             "PhoBERT batch moderation completed on /{Endpoint}: batchSize={BatchSize}, flaggedCount={FlaggedCount}.",
@@ -649,6 +651,65 @@ public sealed class PhoBertHttpClient : IPhoBertClient
             AdvisoryOnly: wire.AdvisoryOnly.Value);
     }
 
+    private void ValidateBatchCommentIdCorrelation(
+        IReadOnlyList<PhoBertModerationRequest> requests,
+        PhoBertModerationResult[] results)
+    {
+        HashSet<string> expectedIds = new(StringComparer.Ordinal);
+        for (int i = 0; i < requests.Count; i++)
+        {
+            expectedIds.Add(requests[i].CommentId);
+        }
+
+        HashSet<string> seenResponseIds = new(StringComparer.Ordinal);
+        for (int i = 0; i < results.Length; i++)
+        {
+            string responseCommentId = results[i].CommentId;
+            if (!seenResponseIds.Add(responseCommentId))
+            {
+                throw CreateContractError(
+                    PhoBertFailureKind.InvalidSchema,
+                    ModerateBatchEndpoint,
+                    $"PhoBERT /{ModerateBatchEndpoint} returned duplicate comment_id entries.");
+            }
+
+            if (!expectedIds.Contains(responseCommentId))
+            {
+                throw CreateContractError(
+                    PhoBertFailureKind.InvalidSchema,
+                    ModerateBatchEndpoint,
+                    $"PhoBERT /{ModerateBatchEndpoint} returned an unexpected comment_id not present in the request.");
+            }
+        }
+
+        if (seenResponseIds.Count != expectedIds.Count)
+        {
+            throw CreateContractError(
+                PhoBertFailureKind.InvalidSchema,
+                ModerateBatchEndpoint,
+                $"PhoBERT /{ModerateBatchEndpoint} response is missing one or more requested comment_id values.");
+        }
+
+        if (results.Length != requests.Count)
+        {
+            throw CreateContractError(
+                PhoBertFailureKind.InvalidSchema,
+                ModerateBatchEndpoint,
+                $"PhoBERT /{ModerateBatchEndpoint} returned {results.Length.ToString(CultureInfo.InvariantCulture)} items for batch size {requests.Count.ToString(CultureInfo.InvariantCulture)}.");
+        }
+
+        for (int i = 0; i < requests.Count; i++)
+        {
+            if (!string.Equals(results[i].CommentId, requests[i].CommentId, StringComparison.Ordinal))
+            {
+                throw CreateContractError(
+                    PhoBertFailureKind.InvalidSchema,
+                    ModerateBatchEndpoint,
+                    $"PhoBERT /{ModerateBatchEndpoint} response comment_id did not match the corresponding request item.");
+            }
+        }
+    }
+
     private PhoBertClientException CreateContractError(
         PhoBertFailureKind failureKind,
         string endpoint,
@@ -743,9 +804,16 @@ public sealed class PhoBertHttpClient : IPhoBertClient
                 $"Batch moderation request exceeds maximum limit of {PhoBertModerationConstants.MaxBatchSize.ToString(CultureInfo.InvariantCulture)} items.");
         }
 
+        HashSet<string> seenRequestIds = new(StringComparer.Ordinal);
         for (int i = 0; i < requests.Count; i++)
         {
             ValidateRequest(requests[i]);
+            if (!seenRequestIds.Add(requests[i].CommentId))
+            {
+                throw new PhoBertClientException(
+                    PhoBertFailureKind.InvalidInput,
+                    "Batch moderation request must not contain duplicate CommentId values.");
+            }
         }
     }
 
