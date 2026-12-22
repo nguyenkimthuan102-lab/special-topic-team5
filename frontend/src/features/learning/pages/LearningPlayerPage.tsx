@@ -9,6 +9,7 @@ import {
 import { Button, Skeleton, ErrorState } from '@/shared/ui';
 import { useCourseQuery } from '@/features/course';
 import { useChaptersQuery } from '@/features/content';
+import { ChatDrawer } from '@/features/messaging';
 import {
   useReadChapterQuery,
   useCourseProgressQuery,
@@ -19,6 +20,8 @@ import { BlockRenderer } from '../components/BlockRenderer';
 import { ChapterPasscodeModal } from '../components/ChapterPasscodeModal';
 import { GuestBanner } from '../components/GuestBanner';
 import { BookmarkButton } from '../components/BookmarkButton';
+import { CommentSection } from '../components/CommentSection';
+import { useAuth } from '@/shared/hooks';
 
 export function LearningPlayerPage() {
   const { courseId = '', chapterId: urlChapterId } = useParams<{
@@ -28,6 +31,7 @@ export function LearningPlayerPage() {
   const navigate = useNavigate();
 
   const { data: course, isLoading: isCourseLoading } = useCourseQuery(courseId);
+  const { user } = useAuth();
   const { data: allChapters = [], isLoading: isChaptersLoading } = useChaptersQuery(courseId);
 
   // Filter only published chapters for learning player (or all if owner/draft preview)
@@ -39,6 +43,7 @@ export function LearningPlayerPage() {
   // Track unlocked chapters in session
   const [unlockedChapterIds, setUnlockedChapterIds] = useState<Set<string>>(new Set());
   const [isPasscodeModalOpen, setIsPasscodeModalOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const {
     data: chapterContent,
@@ -265,6 +270,15 @@ export function LearningPlayerPage() {
                   <div />
                 )}
               </div>
+
+              {/* Comment Section (SCR-LRN-06) */}
+              <div className="pt-6">
+                <CommentSection
+                  courseId={courseId}
+                  chapterId={activeChapterId}
+                  isOwner={Boolean(course?.viewer?.isOwner || (user && course?.owner?.id === user.id))}
+                />
+              </div>
             </div>
           )}
         </main>
@@ -278,6 +292,14 @@ export function LearningPlayerPage() {
         chapterId={activeChapterId}
         chapterTitle={currentChapterSummary?.title}
         onSuccess={handlePasscodeUnlocked}
+      />
+
+      {/* 5. CHAT DRAWER VỚI GIẢNG VIÊN */}
+      <ChatDrawer
+        courseId={courseId}
+        courseName={courseTitle}
+        open={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
       />
     </div>
   );

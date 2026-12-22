@@ -7,6 +7,9 @@
     <ProjectReference Include="..\BrainMemo.Notification.Application\BrainMemo.Notification.Application.csproj" />
     <ProjectReference Include="..\BrainMemo.Notification.Contracts\BrainMemo.Notification.Contracts.csproj" />
     <ProjectReference Include="..\BrainMemo.Notification.Domain\BrainMemo.Notification.Domain.csproj" />
+    <ProjectReference Include="..\..\Course\BrainMemo.Course.Contracts\BrainMemo.Course.Contracts.csproj" />
+    <ProjectReference Include="..\..\Learning\BrainMemo.Learning.Contracts\BrainMemo.Learning.Contracts.csproj" />
+    <ProjectReference Include="..\..\Content\BrainMemo.Content.Contracts\BrainMemo.Content.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -32,6 +32,10 @@ export const queryKeys = {
       ['courses', 'students', courseId, status ?? 'ALL'] as const,
     enrollmentRequests: (courseId: string) =>
       ['courses', 'enrollmentRequests', courseId] as const,
+    nominationsSummary: (courseId: string) =>
+      ['courses', 'nominationsSummary', courseId] as const,
+    stats: (courseId: string) =>
+      ['courses', 'stats', courseId] as const,
   },
   learning: {
     all: ['learning'] as const,
@@ -39,6 +43,39 @@ export const queryKeys = {
     chapter: (courseId: string, chapterId: string) =>
       ['learning', 'chapter', courseId, chapterId] as const,
     myBookmarks: () => ['learning', 'myBookmarks'] as const,
+    comments: (courseId: string, params?: Record<string, unknown>) =>
+      ['learning', 'comments', courseId, params ?? {}] as const,
+    commentsSummary: (courseId: string) =>
+      ['learning', 'commentsSummary', courseId] as const,
+    quizAttempts: (courseId: string, blockId: string) =>
+      ['learning', 'quizAttempts', courseId, blockId] as const,
+    quizAttempt: (attemptId: string) =>
+      ['learning', 'quizAttempt', attemptId] as const,
+    assignmentSubmission: (courseId: string, blockId: string) =>
+      ['learning', 'assignmentSubmission', courseId, blockId] as const,
+    pendingSubmissions: (courseId: string) =>
+      ['learning', 'pendingSubmissions', courseId] as const,
+  },
+  assessment: {
+    all: ['assessment'] as const,
+    config: (courseId: string) => ['assessment', 'config', courseId] as const,
+    assessableBlocks: (courseId: string) => ['assessment', 'assessableBlocks', courseId] as const,
+    component: (courseId: string, blockId: string) => ['assessment', 'component', courseId, blockId] as const,
+    gradingQueue: (courseId: string, params?: Record<string, unknown>) =>
+      ['assessment', 'gradingQueue', courseId, params ?? {}] as const,
+    quizAttemptReview: (attemptId: string) => ['assessment', 'quizAttemptReview', attemptId] as const,
+    submissionForGrading: (submissionId: string) => ['assessment', 'submissionForGrading', submissionId] as const,
+    gradebookMe: (courseId: string) => ['assessment', 'gradebookMe', courseId] as const,
+    studentGradebook: (courseId: string, userId: string) => ['assessment', 'studentGradebook', courseId, userId] as const,
+    courseGradebook: (courseId: string, params?: Record<string, unknown>) =>
+      ['assessment', 'courseGradebook', courseId, params ?? {}] as const,
+    componentScores: (courseId: string, blockId: string) => ['assessment', 'componentScores', courseId, blockId] as const,
+    clos: (courseId: string) => ['assessment', 'clos', courseId] as const,
+    plos: (courseId: string) => ['assessment', 'plos', courseId] as const,
+    stats: (courseId: string) => ['assessment', 'stats', courseId] as const,
+    reviews: (courseId: string, params?: Record<string, unknown>) =>
+      ['assessment', 'reviews', courseId, params ?? {}] as const,
+    reviewSummary: (courseId: string) => ['assessment', 'reviewSummary', courseId] as const,
   },
   notifications: {
     all: ['notifications'] as const,
@@ -57,6 +94,22 @@ export const queryKeys = {
     resources: (courseId: string) => ['content', 'resources', courseId] as const,
     resourceDownloadUrl: (courseId: string, resourceId: string) =>
       ['content', 'resourceDownloadUrl', courseId, resourceId] as const,
+    questions: (courseId: string, params?: Record<string, unknown>) =>
+      ['content', 'questions', courseId, params ?? {}] as const,
+    questionDetail: (courseId: string, questionId: string) =>
+      ['content', 'questionDetail', courseId, questionId] as const,
+    questionUsage: (courseId: string, questionId: string) =>
+      ['content', 'questionUsage', courseId, questionId] as const,
+    quizExceptions: (courseId: string, blockId: string) =>
+      ['content', 'quizExceptions', courseId, blockId] as const,
+  },
+  discovery: {
+    all: ['discovery'] as const,
+    home: () => ['discovery', 'home'] as const,
+    courses: (params?: Record<string, unknown>) => ['discovery', 'courses', params ?? {}] as const,
+    top10: (metric: string, window: string) => ['discovery', 'top10', metric, window] as const,
+    searchHistory: () => ['discovery', 'searchHistory'] as const,
+    ranking: (courseId: string) => ['discovery', 'ranking', courseId] as const,
   },
   admin: {
     all: ['admin'] as const,

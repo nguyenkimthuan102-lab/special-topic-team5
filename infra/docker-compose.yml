@@ -137,8 +137,6 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-      ai-service:
-        condition: service_healthy
     env_file:
       - path: ../.env
         required: false

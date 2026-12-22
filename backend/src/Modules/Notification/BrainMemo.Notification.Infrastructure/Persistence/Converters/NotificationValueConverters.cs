@@ -1,3 +1,4 @@
+using BrainMemo.Notification.Domain.Enums;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BrainMemo.Notification.Infrastructure.Persistence.Converters;
@@ -33,3 +34,38 @@ internal sealed class NullableUtcDateTimeOffsetConverter()
     : ValueConverter<DateTimeOffset?, DateTime?>(
         value => value.HasValue ? value.Value.UtcDateTime : null,
         dt => dt.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)) : null);
+
+/// <summary>
+/// Converts <see cref="NotificationType"/> to MySQL ENUM string matching ntf_notification.type.
+/// </summary>
+internal sealed class NotificationTypeValueConverter()
+    : ValueConverter<NotificationType, string>(
+        type => ToDbString(type),
+        str => FromDbString(str))
+{
+    public static string ToDbString(NotificationType type) => type switch
+    {
+        NotificationType.EnrollmentInviteJoin => "ENROLLMENT_INVITE_JOIN",
+        NotificationType.Enrollment => "ENROLLMENT",
+        NotificationType.Comment => "COMMENT",
+        NotificationType.GradeFeedback => "GRADE_FEEDBACK",
+        NotificationType.NewChapter => "NEW_CHAPTER",
+        NotificationType.ReportResult => "REPORT_RESULT",
+        NotificationType.Sanction => "SANCTION",
+        NotificationType.SystemAnnouncement => "SYSTEM_ANNOUNCEMENT",
+        _ => type.ToString().ToUpperInvariant()
+    };
+
+    public static NotificationType FromDbString(string str) => str switch
+    {
+        "ENROLLMENT_INVITE_JOIN" => NotificationType.EnrollmentInviteJoin,
+        "ENROLLMENT" => NotificationType.Enrollment,
+        "COMMENT" => NotificationType.Comment,
+        "GRADE_FEEDBACK" => NotificationType.GradeFeedback,
+        "NEW_CHAPTER" => NotificationType.NewChapter,
+        "REPORT_RESULT" => NotificationType.ReportResult,
+        "SANCTION" => NotificationType.Sanction,
+        "SYSTEM_ANNOUNCEMENT" => NotificationType.SystemAnnouncement,
+        _ => Enum.Parse<NotificationType>(str, true)
+    };
+}
