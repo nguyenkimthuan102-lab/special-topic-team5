@@ -17,7 +17,8 @@ public sealed record CourseUpserted(
     string? AccessMode = null,
     string? Status = null,
     IReadOnlyList<string>? Tags = null,
-    Guid? OwnerUserId = null) : IntegrationEvent(EventId, OccurredAt);
+    Guid? OwnerUserId = null,
+    string? CoverStorageKey = null) : IntegrationEvent(EventId, OccurredAt);
 
 public sealed record CoursePermanentlyDeleted(
     Guid EventId,
@@ -46,3 +47,20 @@ public sealed record NominationChanged(
     Guid CourseId,
     Guid UserId,
     bool IsActive) : IntegrationEvent(EventId, OccurredAt);
+
+public sealed record CourseSubmittedForReview(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    Guid CourseId,
+    string CourseName,
+    Guid OwnerUserId) : IntegrationEvent(EventId, OccurredAt);
+
+public sealed record CourseApprovalDecided(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    Guid CourseId,
+    string CourseName,
+    Guid OwnerUserId,
+    Guid ActorAdminId,
+    bool Approved,
+    string? RejectionReason) : IntegrationEvent(EventId, OccurredAt);

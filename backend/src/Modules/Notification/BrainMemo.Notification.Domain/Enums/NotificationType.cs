@@ -30,6 +30,8 @@ public static class NotificationTypeExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unsupported notification type."),
     };
 
+    public static string ToSnakeCaseUpper(this NotificationType type) => type.ToDatabaseValue();
+
     public static NotificationType ParseNotificationType(string value) => value switch
     {
         "ENROLLMENT_INVITE_JOIN" => NotificationType.EnrollmentInviteJoin,

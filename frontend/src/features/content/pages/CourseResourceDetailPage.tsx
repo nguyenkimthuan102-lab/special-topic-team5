@@ -137,7 +137,9 @@ export function CourseResourceDetailPage({ courseId }: CourseResourceDetailPageP
   const [confirmInputText, setConfirmInputText] = useState('');
   const [isCourseDropdownOpen, setIsCourseDropdownOpen] = useState(false);
 
-  // Merge server resources with extended mockup data
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Merge server resources with extended mockup data (only fallback in mock mode)
   const resourcesList: ExtendedResourceItem[] = useMemo(() => {
     if (serverResources && serverResources.length > 0) {
       return serverResources.map((sr) => ({
@@ -149,8 +151,8 @@ export function CourseResourceDetailPage({ courseId }: CourseResourceDetailPageP
         isInUse: sr.id === 'res-in-use',
       }));
     }
-    return DEFAULT_EXTENDED_RESOURCES;
-  }, [serverResources]);
+    return isMock ? DEFAULT_EXTENDED_RESOURCES : [];
+  }, [serverResources, isMock]);
 
   // Filtered resources
   const filteredResources = useMemo(() => {

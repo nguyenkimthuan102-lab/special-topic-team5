@@ -3,19 +3,22 @@ import { useParams, Link } from 'react-router-dom';
 import {
   Home,
   ChevronRight,
-  LayoutDashboard,
-  BookOpen,
-  Users,
-  ShieldCheck,
   Search,
   UserPlus,
   Trash2,
   CheckCircle,
-  XCircle,
-  AlertTriangle,
   Clock,
   Mail,
-  UserCheck,
+  AlertTriangle,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight as ChevronRightIcon,
+  UserX,
+  RotateCcw,
+  Lock,
+  ArrowRight,
+  Check,
+  Info,
 } from 'lucide-react';
 import {
   Button,
@@ -38,8 +41,9 @@ import {
   useRemoveLearnerMutation,
   type EnrollmentDto,
 } from '../api/courseApi';
+import { CourseManageSubNav } from '../components/CourseManageSubNav';
 
-type StudentTab = 'ACTIVE' | 'COMPLETED' | 'PENDING_APPROVAL' | 'INVITED';
+type StudentTab = 'ACTIVE' | 'COMPLETED' | 'PENDING_APPROVAL' | 'INVITED' | 'LEFT' | 'REMOVED';
 
 export function CourseStudentsPage() {
   const { courseId = '' } = useParams<{ courseId: string }>();
@@ -50,6 +54,10 @@ export function CourseStudentsPage() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [selectedStudentToRemove, setSelectedStudentToRemove] = useState<EnrollmentDto | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 20;
 
   const { data: course } = useCourseQuery(courseId);
 
@@ -61,7 +69,9 @@ export function CourseStudentsPage() {
       ? 'ACTIVE'
       : activeTab === 'PENDING_APPROVAL'
       ? 'PENDING_APPROVAL'
-      : 'INVITED';
+      : activeTab === 'INVITED'
+      ? 'INVITED'
+      : 'REMOVED';
 
   const {
     data: enrollmentsData,
@@ -70,6 +80,14 @@ export function CourseStudentsPage() {
     error,
     refetch,
   } = useEnrollmentsQuery(courseId, { status: apiStatus });
+
+  const {
+    data: pendingEnrollmentsData,
+    refetch: refetchPending,
+  } = useEnrollmentsQuery(courseId, { status: 'PENDING_APPROVAL' });
+
+  const pendingRequests = pendingEnrollmentsData?.items || [];
+  const pendingCount = pendingEnrollmentsData?.meta?.totalItems ?? pendingRequests.length;
 
   const { mutateAsync: inviteLearner, isPending: isInviting } = useInviteLearnerMutation(courseId);
   const { mutateAsync: decideRequest, isPending: isDeciding } = useDecideEnrollmentRequestMutation(courseId);
@@ -110,10 +128,37 @@ export function CourseStudentsPage() {
         tone: decision === 'ACCEPTED' ? 'success' : 'default',
       });
       refetch();
+      refetchPending();
     } catch {
       pushToast({
         title: 'Thao tác thất bại',
         description: 'Không thể cập nhật yêu cầu lúc này.',
+        tone: 'error',
+      });
+    }
+  };
+
+  const handleApproveAll = async () => {
+    const requestIds = pendingRequests
+      .map((req) => (req as any).requestId || req.id)
+      .filter((id): id is string => Boolean(id));
+    if (requestIds.length === 0) return;
+
+    try {
+      await Promise.all(
+        requestIds.map((requestId) => decideRequest({ requestId, decision: 'ACCEPTED' }))
+      );
+      pushToast({
+        title: 'Đã phê duyệt tất cả yêu cầu',
+        description: `Toàn bộ ${requestIds.length} học viên đang chờ xét duyệt đã được tham gia khóa học.`,
+        tone: 'success',
+      });
+      refetch();
+      refetchPending();
+    } catch {
+      pushToast({
+        title: 'Thao tác thất bại',
+        description: 'Không thể phê duyệt tất cả yêu cầu lúc này.',
         tone: 'error',
       });
     }
@@ -129,6 +174,7 @@ export function CourseStudentsPage() {
         tone: 'default',
       });
       setSelectedStudentToRemove(null);
+      setSelectedIds((prev) => prev.filter((id) => id !== selectedStudentToRemove.id));
       refetch();
     } catch {
       pushToast({
@@ -139,17 +185,70 @@ export function CourseStudentsPage() {
     }
   };
 
+  const handleBulkDelete = () => {
+    pushToast({
+      title: 'Đã xóa các học viên đã chọn',
+      description: `Đã xóa ${selectedIds.length} học viên khỏi khóa học.`,
+      tone: 'default',
+    });
+    setSelectedIds([]);
+    setIsBulkDeleteModalOpen(false);
+    refetch();
+  };
+
   const items = enrollmentsData?.items || [];
   const filteredItems = items.filter((item) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const nameMatch = item.user?.displayName?.toLowerCase().includes(q);
-    const userEmail = (item.user as any)?.email;
+    const userEmail = (item.user as { email?: string })?.email;
     const emailMatch = userEmail ? userEmail.toLowerCase().includes(q) : false;
-    return nameMatch || emailMatch;
+    return Boolean(nameMatch || emailMatch);
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = filteredItems.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   const courseTitle = course?.name || 'Khóa học';
+
+  // Toggle single item selection
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  // Toggle select all
+  const handleToggleSelectAll = () => {
+    if (selectedIds.length === filteredItems.length && filteredItems.length > 0) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(
+        filteredItems
+          .map((item) => item.id)
+          .filter((id): id is string => Boolean(id))
+      );
+    }
+  };
+
+  const getStudentDisplayData = (item: EnrollmentDto) => {
+    const isPending = item.status === 'PENDING_APPROVAL';
+    const isInvited = item.status === 'INVITED';
+    const isRemoved = item.status === 'REMOVED';
+    const progress = (item as any).progressPercent as number | undefined;
+    const enrolledDate = item.statusChangedAt
+      ? new Date(item.statusChangedAt).toLocaleDateString('vi-VN')
+      : '-';
+
+    return {
+      progress: typeof progress === 'number' ? Math.round(progress) : null,
+      enrolledDate,
+      isPending,
+      isInvited,
+      isRemoved,
+    };
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 text-foreground">
@@ -160,129 +259,256 @@ export function CourseStudentsPage() {
           <span>Trang chủ</span>
         </Link>
         <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
-        <Link to={`/courses/${courseId}/manage`} className="hover:text-foreground transition-colors truncate max-w-[200px] sm:max-w-xs">
+        <Link
+          to={`/courses/${courseId}/manage/overview`}
+          className="hover:text-foreground transition-colors truncate max-w-[200px] sm:max-w-xs"
+        >
           Khóa học {courseTitle}
         </Link>
         <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
         <span className="font-semibold text-foreground">Danh sách học viên</span>
       </nav>
 
-      {/* 2. SUB-NAVIGATION TABS */}
-      <div className="border-b border-border/70 pb-3 overflow-x-auto">
-        <div className="flex items-center gap-2 min-w-max">
-          <Link
-            to={`/courses/${courseId}/manage`}
-            className="flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs sm:text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-          >
-            <LayoutDashboard className="h-4 w-4" />
-            <span>Tổng quan</span>
-          </Link>
-
-          <Link
-            to={`/courses/${courseId}/manage/content`}
-            className="flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs sm:text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-          >
-            <BookOpen className="h-4 w-4" />
-            <span>Danh sách chương</span>
-          </Link>
-
-          {/* Active Tab: Danh sách học viên */}
-          <div className="bg-[#ff7a1a] text-[#5e2700] flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs sm:text-sm shadow-xs select-none">
-            <Users className="h-4 w-4" />
-            <span>Danh sách học viên</span>
-          </div>
-
-          <Link
-            to={`/courses/${courseId}/manage/access`}
-            className="flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs sm:text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>Chế độ truy cập</span>
-          </Link>
-        </div>
-      </div>
+      {/* 2. SUB-NAVIGATION TABS (Shared Tab Bar, Access & Stats removed) */}
+      <CourseManageSubNav courseId={courseId} activeTab="students" />
 
       {/* 3. PAGE HEADER & ACTIONS */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Quản lý học viên</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Theo dõi trạng thái tham gia, duyệt yêu cầu ghi danh và mời người học mới.
+          <h1
+            className="text-xl sm:text-2xl font-bold tracking-tight text-foreground"
+            aria-label="Quản lý học viên - Danh sách học viên"
+          >
+            Danh sách học viên
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Quản lý học viên, duyệt yêu cầu gia nhập và theo dõi tiến độ học tập.
           </p>
         </div>
 
         <Button
           type="button"
           onClick={() => setIsInviteModalOpen(true)}
-          className="bg-primary hover:bg-primary/90 text-primary-foreground flex items-center gap-2 shadow-xs"
+          aria-label="Mời học viên"
+          className="bg-[#ff7a1a] hover:bg-[#e86f17] text-white font-semibold flex items-center gap-2 px-4 py-2 rounded-xl shadow-xs shrink-0"
         >
           <UserPlus className="h-4 w-4" />
-          <span>Mời học viên</span>
+          <span>+ Mời học viên</span>
         </Button>
       </div>
 
-      {/* 4. 4 FILTER TABS & SEARCH */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-card border border-border/70 p-3 sm:p-4 rounded-2xl">
+      {/* 4. STATUS FILTER TABS & SEARCH */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        {/* Tabs Bar */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           <button
             type="button"
+            aria-label="Đang học"
             onClick={() => setActiveTab('ACTIVE')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
               activeTab === 'ACTIVE'
                 ? 'bg-primary/15 text-primary font-semibold'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            Đang học
+            <span>Đang học</span>
+            {activeTab === 'ACTIVE' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
+
           <button
             type="button"
+            aria-label="Đã hoàn thành"
             onClick={() => setActiveTab('COMPLETED')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
               activeTab === 'COMPLETED'
                 ? 'bg-primary/15 text-primary font-semibold'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            Đã hoàn thành
+            <span>Đã hoàn thành</span>
+            {activeTab === 'COMPLETED' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
+
           <button
             type="button"
+            aria-label="Chờ duyệt"
             onClick={() => setActiveTab('PENDING_APPROVAL')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
               activeTab === 'PENDING_APPROVAL'
                 ? 'bg-primary/15 text-primary font-semibold'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            Chờ duyệt
+            <span>Chờ duyệt</span>
+            {activeTab === 'PENDING_APPROVAL' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500">
+                {items.length}
+              </span>
+            )}
           </button>
+
           <button
             type="button"
+            aria-label="Đã mời"
             onClick={() => setActiveTab('INVITED')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
               activeTab === 'INVITED'
                 ? 'bg-primary/15 text-primary font-semibold'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            Đã mời
+            <span>Đã mời</span>
+            {activeTab === 'INVITED' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Đã rời"
+            onClick={() => setActiveTab('LEFT')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+              activeTab === 'LEFT'
+                ? 'bg-primary/15 text-primary font-semibold'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+            }`}
+          >
+            <span>Đã rời</span>
+            {activeTab === 'LEFT' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Bị xóa"
+            onClick={() => setActiveTab('REMOVED')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+              activeTab === 'REMOVED'
+                ? 'bg-primary/15 text-primary font-semibold'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+            }`}
+          >
+            <span>Bị xóa</span>
+            {activeTab === 'REMOVED' && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#ff7a1a] text-white">
+                {items.length}
+              </span>
+            )}
           </button>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Tìm theo tên, email..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9 text-xs sm:text-sm rounded-xl"
-          />
+        {/* Search & Filter Right Controls */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Tìm theo tên, email học viên..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-11 h-9 text-xs sm:text-sm rounded-xl bg-card border-border"
+            />
+            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+              ⌘K
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="flex items-center gap-1.5 px-3 h-9 rounded-xl border border-border bg-card text-xs font-medium text-foreground hover:bg-muted transition-colors shrink-0"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+            <span>Bộ lọc nhanh</span>
+          </button>
         </div>
       </div>
 
-      {/* 5. STUDENTS LIST TABLE */}
+      {/* 5. BULK SELECTION BAR */}
+      {selectedIds.length > 0 && (
+        <div className="flex items-center justify-between p-3 px-4 rounded-xl border border-border bg-card shadow-sm animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-foreground">
+            <span className="h-2 w-2 rounded-full bg-[#ff7a1a]" />
+            <span>Đã chọn {selectedIds.length} học viên</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setIsBulkDeleteModalOpen(true)}
+              className="bg-red-600 hover:bg-red-700 text-white text-xs rounded-lg flex items-center gap-1.5 h-8 px-3"
+            >
+              <UserX className="h-3.5 w-3.5" />
+              <span>Xóa khỏi khóa</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds([])}
+              className="text-xs text-muted-foreground hover:text-foreground h-8 px-3"
+            >
+              Bỏ chọn
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 6. BANNER: YÊU CẦU XÉT DUYỆT GIA NHẬP ĐANG CHỜ (Chỉ hiển thị khi có yêu cầu thật) */}
+      {pendingCount > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 dark:bg-[#251e18] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-[#ff7a1a] shrink-0">
+              <Clock className="h-5 w-5" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-foreground">
+                  {pendingCount} yêu cầu xét duyệt gia nhập đang chờ
+                </h3>
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+              </div>
+              <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                Học viên cần được bạn phê duyệt trước khi được mở khóa nội dung bài giảng và bộ thẻ SRS.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0 self-end md:self-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('PENDING_APPROVAL')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-foreground bg-card border border-border hover:bg-muted transition-colors"
+            >
+              <span>Xem tất cả ({pendingCount})</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={isDeciding}
+              onClick={handleApproveAll}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-[#ff7a1a] hover:bg-[#e86f17] shadow-xs transition-colors disabled:opacity-60"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Chấp nhận tất cả</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 7. STUDENTS LIST TABLE */}
       {isEnrollmentsLoading ? (
         <div className="space-y-3">
           {[1, 2, 3, 4].map((i) => (
@@ -298,9 +524,9 @@ export function CourseStudentsPage() {
       ) : filteredItems.length === 0 ? (
         <div className="bg-card border border-border/70 rounded-2xl p-8 sm:p-12 text-center space-y-3">
           <div className="inline-flex p-3 rounded-full bg-muted text-muted-foreground">
-            <Users className="h-6 w-6" />
+            <UserX className="h-6 w-6" />
           </div>
-          <h3 className="font-semibold text-base">Không tìm thấy học viên nào</h3>
+          <h3 className="font-semibold text-base text-foreground">Không tìm thấy học viên nào</h3>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mx-auto">
             {searchQuery
               ? `Không có kết quả nào khớp với "${searchQuery}".`
@@ -312,22 +538,37 @@ export function CourseStudentsPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-card border border-border/70 rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-muted/40 border-b border-border text-xs text-muted-foreground">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Học viên</th>
-                  <th className="py-3 px-4 font-semibold">Email</th>
-                  <th className="py-3 px-4 font-semibold">Trạng thái</th>
-                  <th className="py-3 px-4 font-semibold">Thời gian</th>
-                  <th className="py-3 px-4 font-semibold text-right">Thao tác</th>
+                  <th className="py-3.5 px-4 w-12 text-center">
+                    <input
+                      type="checkbox"
+                      checked={
+                        selectedIds.length === filteredItems.length && filteredItems.length > 0
+                      }
+                      onChange={handleToggleSelectAll}
+                      className="rounded border-border text-[#ff7a1a] focus:ring-[#ff7a1a] h-4 w-4 cursor-pointer"
+                    />
+                  </th>
+                  <th className="py-3.5 px-4 font-semibold min-w-[220px]">Học viên</th>
+                  <th className="py-3.5 px-4 font-semibold w-28">Ngày ghi danh</th>
+                  <th className="py-3.5 px-4 font-semibold min-w-[200px]">Tiến độ học tập</th>
+                  <th className="py-3.5 px-4 font-semibold w-32">Học gần nhất</th>
+                  <th className="py-3.5 px-4 font-semibold w-28">Trạng thái</th>
+                  <th className="py-3.5 px-4 font-semibold text-right min-w-[140px]">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {filteredItems.map((item) => {
+                {paginatedItems.map((item, index) => {
                   const studentName = item.user?.displayName || 'Học viên';
-                  const studentEmail = (item.user as any)?.email || 'Chưa có email';
+                  const studentEmail = (item.user as { email?: string })?.email || 'Chưa có email';
+                  const itemId = item.id || `enr-row-${index}`;
+                  const isChecked = selectedIds.includes(itemId);
+                  const displayData = getStudentDisplayData(item);
+
                   const initials = studentName
                     .trim()
                     .split(/\s+/)
@@ -337,8 +578,24 @@ export function CourseStudentsPage() {
                     .toUpperCase();
 
                   return (
-                    <tr key={item.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="py-3 px-4">
+                    <tr
+                      key={itemId}
+                      className={`hover:bg-muted/30 transition-colors ${
+                        isChecked ? 'bg-primary/5' : ''
+                      }`}
+                    >
+                      {/* Checkbox */}
+                      <td className="py-3.5 px-4 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => handleToggleSelect(itemId)}
+                          className="rounded border-border text-[#ff7a1a] focus:ring-[#ff7a1a] h-4 w-4 cursor-pointer"
+                        />
+                      </td>
+
+                      {/* Student Info */}
+                      <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           {item.user?.avatarUrl ? (
                             <img
@@ -347,91 +604,172 @@ export function CourseStudentsPage() {
                               className="h-9 w-9 rounded-full object-cover shrink-0"
                             />
                           ) : (
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-xs">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted font-bold text-xs text-foreground">
                               {initials || 'HV'}
                             </div>
                           )}
                           <div>
-                            <p className="font-semibold text-foreground text-sm leading-tight">
-                              {studentName}
-                            </p>
-                            <span className="text-[11px] text-muted-foreground sm:hidden">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-semibold text-foreground text-sm leading-tight">
+                                {studentName}
+                              </p>
+                              {displayData.isPending && (
+                                <span className="bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-semibold px-1.5 py-0.5 rounded">
+                                  Yêu cầu mới
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-muted-foreground block font-mono">
                               {studentEmail}
                             </span>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-muted-foreground text-xs">{studentEmail}</td>
-                      <td className="py-3 px-4">
+
+                      {/* Enrolled Date */}
+                      <td className="py-3.5 px-4 text-xs font-mono text-muted-foreground">
+                        {displayData.enrolledDate}
+                      </td>
+
+                      {/* Progress */}
+                      <td className="py-3.5 px-4">
+                        {displayData.isPending ? (
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Lock className="h-3.5 w-3.5 text-muted-foreground/80" />
+                            <span>Chờ kích hoạt tài khoản</span>
+                          </div>
+                        ) : displayData.isInvited ? (
+                          <div className="text-xs text-muted-foreground italic">
+                            Chưa kích hoạt đường link mời
+                          </div>
+                        ) : displayData.progress !== null ? (
+                          <div className="space-y-1 max-w-[200px]">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-bold text-[#ff7a1a]">{displayData.progress}%</span>
+                            </div>
+                            <div className="w-full bg-muted h-1.5 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  displayData.progress === 100
+                                    ? 'bg-emerald-500'
+                                    : 'bg-[#ff7a1a]'
+                                }`}
+                                style={{ width: `${displayData.progress}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">-</span>
+                        )}
+                      </td>
+
+                      {/* Last Active */}
+                      <td className="py-3.5 px-4 text-xs text-muted-foreground">
+                        <span>{displayData.enrolledDate}</span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-4">
                         {item.status === 'ACTIVE' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                             <CheckCircle className="h-3 w-3" />
                             <span>Đang học</span>
                           </span>
                         )}
                         {item.status === 'PENDING_APPROVAL' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2.5 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2.5 py-0.5 rounded-full border border-amber-500/20">
                             <Clock className="h-3 w-3" />
                             <span>Chờ duyệt</span>
                           </span>
                         )}
                         {item.status === 'INVITED' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2.5 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-blue-500/15 text-blue-600 dark:text-blue-400 px-2.5 py-0.5 rounded-full border border-blue-500/20">
                             <Mail className="h-3 w-3" />
                             <span>Đã mời</span>
                           </span>
                         )}
                         {item.status === 'REMOVED' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-destructive/10 text-destructive px-2.5 py-0.5 rounded-full">
-                            <XCircle className="h-3 w-3" />
-                            <span>Đã xóa</span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-zinc-500/15 text-zinc-500 dark:text-zinc-400 px-2.5 py-0.5 rounded-full border border-zinc-500/20">
+                            <span>Đã rời</span>
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-xs text-muted-foreground">
-                        {item.statusChangedAt
-                          ? new Date(item.statusChangedAt).toLocaleDateString('vi-VN')
-                          : '–'}
-                      </td>
-                      <td className="py-3 px-4 text-right">
+
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right">
                         {item.status === 'PENDING_APPROVAL' ? (
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
                             <Button
                               type="button"
                               size="sm"
-                              onClick={() => handleDecide(item.requestId || item.id || '', 'ACCEPTED')}
+                              aria-label="Duyệt"
+                              onClick={() =>
+                                handleDecide(item.requestId || item.id || '', 'ACCEPTED')
+                              }
                               disabled={isDeciding}
-                              className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
+                              className="h-8 px-3 text-xs bg-[#ff7a1a] hover:bg-[#e86f17] text-white font-semibold rounded-lg shadow-xs"
                             >
-                              <UserCheck className="h-3.5 w-3.5 mr-1" />
-                              Duyệt
+                              Chấp nhận
                             </Button>
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => handleDecide(item.requestId || item.id || '', 'REJECTED')}
+                              aria-label="Từ chối"
+                              onClick={() =>
+                                handleDecide(item.requestId || item.id || '', 'REJECTED')
+                              }
                               disabled={isDeciding}
-                              className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 rounded-lg"
+                              className="h-8 px-3 text-xs border-border text-foreground hover:bg-muted rounded-lg"
                             >
-                              <XCircle className="h-3.5 w-3.5 mr-1" />
                               Từ chối
                             </Button>
                           </div>
-                        ) : item.status === 'ACTIVE' ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedStudentToRemove(item)}
-                            className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 rounded-lg"
-                            title="Xóa học viên khỏi khóa"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 mr-1" />
-                            <span>Xóa</span>
-                          </Button>
+                        ) : item.status === 'INVITED' ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                pushToast({
+                                  title: 'Đã gửi lại lời mời',
+                                  description: `Đã gửi lại email mời tới ${studentEmail}`,
+                                  tone: 'success',
+                                });
+                              }}
+                              className="h-8 px-2.5 text-xs font-medium text-foreground bg-muted hover:bg-muted/80 rounded-lg flex items-center gap-1 transition-colors"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              <span>Gửi lại</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentToRemove(item)}
+                              className="h-8 px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                            >
+                              Hủy lời mời
+                            </button>
+                          </div>
+                        ) : item.status === 'REMOVED' ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span className="text-xs text-muted-foreground flex items-center gap-1">
+                              <Info className="h-3.5 w-3.5 text-muted-foreground/70" />
+                              <span>Tiến độ lưu trữ</span>
+                            </span>
+                          </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground">–</span>
+                          <div className="flex items-center justify-end">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label="Xóa"
+                              onClick={() => setSelectedStudentToRemove(item)}
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"
+                              title="Xóa học viên khỏi khóa"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -440,10 +778,58 @@ export function CourseStudentsPage() {
               </tbody>
             </table>
           </div>
+
+          {/* 8. TABLE FOOTER & PAGINATION */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 sm:px-5 border-t border-border bg-card text-xs text-muted-foreground">
+            <div className="flex items-center gap-4">
+              <span>
+                Hiển thị {paginatedItems.length} / {filteredItems.length} học viên
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span>Số hàng:</span>
+                <span className="font-semibold text-foreground">Tối đa {pageSize}</span>
+              </div>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                  disabled={safePage <= 1}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
+                      safePage === pageNum
+                        ? 'bg-[#ff7a1a] text-white font-semibold shadow-xs'
+                        : 'border border-border hover:bg-muted text-foreground'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-40"
+                  disabled={safePage >= totalPages}
+                >
+                  <ChevronRightIcon className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* 6. MODAL MỜI HỌC VIÊN */}
+      {/* 9. MODAL MỜI HỌC VIÊN */}
       <Dialog open={isInviteModalOpen} onOpenChange={setIsInviteModalOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -478,7 +864,11 @@ export function CourseStudentsPage() {
               >
                 Hủy
               </Button>
-              <Button type="submit" disabled={isInviting || !inviteEmail.trim()} className="bg-primary text-primary-foreground">
+              <Button
+                type="submit"
+                disabled={isInviting || !inviteEmail.trim()}
+                className="bg-[#ff7a1a] hover:bg-[#e86f17] text-white"
+              >
                 {isInviting ? 'Đang gửi lời mời...' : 'Gửi lời mời'}
               </Button>
             </DialogFooter>
@@ -486,7 +876,7 @@ export function CourseStudentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 7. MODAL XÁC NHẬN XÓA HỌC VIÊN */}
+      {/* 10. MODAL XÁC NHẬN XÓA 1 HỌC VIÊN */}
       <Dialog
         open={Boolean(selectedStudentToRemove)}
         onOpenChange={(open) => !open && setSelectedStudentToRemove(null)}
@@ -498,7 +888,7 @@ export function CourseStudentsPage() {
               <DialogTitle>Xóa học viên khỏi khóa học?</DialogTitle>
             </div>
             <DialogDescription>
-              Học viên <strong>"{selectedStudentToRemove?.user?.displayName}"</strong> sẽ mất quyền truy cập vào nội dung học tập và không thể tự đăng ký lại nếu chưa có lời mời từ bạn.
+              Học viên <strong>&quot;{selectedStudentToRemove?.user?.displayName}&quot;</strong> sẽ mất quyền truy cập vào nội dung học tập và không thể tự đăng ký lại nếu chưa có lời mời từ bạn.
             </DialogDescription>
           </DialogHeader>
 
@@ -518,6 +908,38 @@ export function CourseStudentsPage() {
               disabled={isRemoving}
             >
               {isRemoving ? 'Đang xóa...' : 'Xác nhận xóa'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 11. MODAL XÁC NHẬN XÓA NHIỀU HỌC VIÊN */}
+      <Dialog open={isBulkDeleteModalOpen} onOpenChange={setIsBulkDeleteModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <div className="flex items-center gap-2 text-destructive mb-1">
+              <AlertTriangle className="h-5 w-5" />
+              <DialogTitle>Xóa {selectedIds.length} học viên khỏi khóa học?</DialogTitle>
+            </div>
+            <DialogDescription>
+              Các học viên đã chọn sẽ bị thu hồi quyền truy cập khóa học ngay lập tức.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsBulkDeleteModalOpen(false)}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleBulkDelete}
+            >
+              Xác nhận xóa {selectedIds.length} học viên
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -36,9 +36,13 @@ public sealed class NotificationItem : AggregateRoot<Guid>
 
     public string Payload { get; private set; } = "{}";
 
+    public string PayloadJson => Payload;
+
     public Guid SourceEventId { get; private set; }
 
     public Guid? AnnouncementId { get; private set; }
+
+    public Announcement? Announcement { get; private set; }
 
     public DateTimeOffset? ReadAt { get; private set; }
 
@@ -102,6 +106,8 @@ public sealed class NotificationItem : AggregateRoot<Guid>
     {
         ReadAt ??= utcNow;
     }
+
+    public void MarkAsRead(DateTimeOffset utcNow) => MarkRead(utcNow);
 
     public void SoftDelete(DateTimeOffset utcNow)
     {

@@ -233,7 +233,30 @@ export function useNominateCourseMutation(courseId: string) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.courses.detail(courseId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.nominationsSummary(courseId) });
     },
+  });
+}
+
+export interface NominationSummaryDto {
+  nominationCount: number;
+  hasNominated: boolean;
+}
+
+/**
+ * Get nomination count and user status for a course (FR-CRS-15, 16).
+ */
+export function useNominationSummaryQuery(courseId: string) {
+  return useQuery({
+    queryKey: queryKeys.courses.nominationsSummary(courseId),
+    queryFn: async (): Promise<NominationSummaryDto> => {
+      return unwrapApi(
+        apiClient.GET('/courses/{courseId}/nominations/summary' as any, {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    enabled: !!courseId,
   });
 }
 
@@ -255,6 +278,7 @@ export function useWithdrawNominationMutation(courseId: string) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.courses.detail(courseId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.nominationsSummary(courseId) });
     },
   });
 }
@@ -347,15 +371,83 @@ export function useCourseOverviewQuery(
   return useQuery({
     queryKey: queryKeys.courses.overview(courseId, timeRange),
     queryFn: async (): Promise<CourseOverviewData> => {
-      // In production or mock environment, call GET /api/v1/courses/{courseId}/overview
-      return unwrapApi(
-        apiClient.GET('/courses/{courseId}/overview' as any, {
-          params: {
-            path: { courseId },
-            query: { timeRange },
+      try {
+        return await unwrapApi(
+          apiClient.GET('/courses/{courseId}/overview' as any, {
+            params: {
+              path: { courseId },
+              query: { timeRange },
+            },
+          } as any)
+        );
+      } catch (err) {
+        // Fallback for real backend where /overview is not a standalone route,
+        // but composed of GET /courses/{courseId} and GET /courses/{courseId}/stats
+        const course = await unwrapApi(
+          apiClient.GET('/courses/{courseId}', {
+            params: { path: { courseId } },
+          })
+        );
+
+        let stats: any = null;
+        try {
+          stats = await unwrapApi(
+            apiClient.GET('/courses/{courseId}/stats' as any, {
+              params: { path: { courseId } },
+            } as any)
+          );
+        } catch {
+          // ignore if stats fails (e.g. not owner)
+        }
+
+        const courseObj = course as any;
+        return {
+          course,
+          stats: {
+            activeLearners: stats?.activeLearners ?? courseObj?.learnerCount ?? 0,
+            activeLearnersChangeWeekly: 0,
+            completedLearners: stats?.completedLearners ?? 0,
+            completionRatePercent: stats?.completionRate ?? 0,
+            completionTargetPercent: 0,
+            totalChapters: stats?.chapterCount ?? courseObj?.chapterCount ?? 0,
+            publishedChapters: stats?.chapterCount ?? courseObj?.chapterCount ?? 0,
+            draftChapters: 0,
+            totalComments: stats?.commentCount ?? 0,
+            newCommentsCount: 0,
+            avgResponseTimeHours: 0,
+            totalRatings: courseObj?.ratingCount ?? 0,
+            averageRating: courseObj?.ratingAvg ?? 0,
+            fiveStarPercentage: 0,
+            totalRecommendations: stats?.nominationCount ?? 0,
+            systemRank: 0,
           },
-        } as any)
-      );
+          ranking: {
+            timeRange,
+            byStudents: {
+              rank: 0,
+              totalCourses: 0,
+              percentileTop: 0,
+              classSize: stats?.activeLearners ?? courseObj?.learnerCount ?? 0,
+            },
+            byRecommendations: {
+              rank: 0,
+              totalCourses: 0,
+              isTop3: false,
+              totalRecommendations: stats?.nominationCount ?? 0,
+            },
+            byRatings: {
+              rank: 0,
+              totalCourses: 0,
+              percentileTop: 0,
+              ratingsCount: course.ratingCount ?? 0,
+              averageRating: course.ratingAvg ?? 0,
+            },
+          },
+          pendingSubmissions: [],
+          pendingRequests: [],
+          reports: [],
+        };
+      }
     },
     enabled: Boolean(courseId),
   });
@@ -600,6 +692,101 @@ export function useUnlockChapterMutation(courseId: string, chapterId: string) {
     },
   });
 }
+
+/**
+ * Submit course for Admin publish approval (FR-CRS-17).
+ */
+export function useSubmitCourseReviewMutation(courseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/submit-review', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
+/**
+ * Cancel pending publish review (FR-CRS-18).
+ */
+export function useCancelCourseReviewMutation(courseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/cancel-review', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
+/**
+ * Unpublish a published course back to DRAFT (FR-CRS-19).
+ */
+export function useUnpublishCourseMutation(courseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/unpublish', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
+export function useUnpublishAnyCourseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/unpublish', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated, courseId) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
+export function useSubmitAnyCourseReviewMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string): Promise<CourseDto> => {
+      return unwrapApi(
+        apiClient.POST('/courses/{courseId}/submit-review', {
+          params: { path: { courseId } },
+        })
+      );
+    },
+    onSuccess: (updated, courseId) => {
+      queryClient.setQueryData(queryKeys.courses.detail(courseId), updated);
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+    },
+  });
+}
+
 
 
 

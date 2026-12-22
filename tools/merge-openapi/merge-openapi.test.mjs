@@ -13,6 +13,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
 const cliPath = path.join(__dirname, 'index.mjs');
 
+async function getExpectedModuleCount() {
+  const entries = await fs.readdir(path.join(repoRoot, 'openapi', 'modules'));
+  return entries.filter((entry) => entry.endsWith('.yaml') || entry.endsWith('.yml')).length;
+}
+
 const MINIMAL_ROOT_YAML = `openapi: 3.0.3
 info:
   title: Test API
@@ -77,7 +82,9 @@ describe('mergeOpenApi', () => {
       check: true,
     });
 
-    assert.equal(result.moduleCount, 11);
+    const expectedModuleCount = await getExpectedModuleCount();
+    assert.ok(expectedModuleCount >= 12);
+    assert.equal(result.moduleCount, expectedModuleCount);
     assert.equal(result.inSync, true);
     assert.ok(result.pathCount >= 100);
     assert.ok(result.schemaCount >= 50);
@@ -292,9 +299,10 @@ paths: {}
   });
 
   it('CLI --check exits cleanly on current repository bundle', async () => {
+    const expectedModuleCount = await getExpectedModuleCount();
     const { stdout } = await execFileAsync(process.execPath, [cliPath, '--check'], {
       cwd: repoRoot,
     });
-    assert.match(stdout, /OpenAPI bundle is up to date \(11 modules/);
+    assert.match(stdout, new RegExp(`OpenAPI bundle is up to date \\(${expectedModuleCount} modules`));
   });
 });

@@ -2,9 +2,13 @@ using System.Security.Claims;
 using BrainMemo.Course.Api.DTOs;
 using BrainMemo.Course.Application.Commands.CreateCourse;
 using BrainMemo.Course.Application.Commands.DeleteCourse;
+using BrainMemo.Course.Application.Commands.NominateCourse;
+using BrainMemo.Course.Application.Commands.PublishWorkflow;
 using BrainMemo.Course.Application.Commands.UpdateCourse;
+using BrainMemo.Course.Application.Commands.WithdrawNomination;
 using BrainMemo.Course.Application.Queries.GetCourse;
 using BrainMemo.Course.Application.Queries.GetCourseStats;
+using BrainMemo.Course.Application.Queries.GetNominationSummary;
 using BrainMemo.Course.Contracts.Dtos;
 using BrainMemo.Course.Contracts.Enums;
 using BrainMemo.SharedKernel.Results;
@@ -148,6 +152,212 @@ public sealed class CoursesController(ISender sender) : ControllerBase
                 return StatusCode(StatusCodes.Status403Forbidden, result.Error);
             }
 
+            return new ObjectResult(result.Error);
+        }
+
+        return Ok(result.Value);
+    }
+
+    [Authorize]
+    [HttpGet("{courseId:guid}/overview")]
+    public async Task<IActionResult> GetCourseOverview(
+        [FromRoute] Guid courseId,
+        [FromQuery] string? timeRange,
+        CancellationToken ct)
+    {
+        if (!TryGetCurrentUserId(out Guid userId))
+        {
+            return Unauthorized(Error.Unauthenticated("Phiên đăng nhập không hợp lệ."));
+        }
+
+        Result<CourseDto> courseResult = await sender.Send(new GetCourseQuery(courseId, userId), ct).ConfigureAwait(false);
+        if (courseResult.IsFailure)
+        {
+            return courseResult.Error.Code == "COURSE_NOT_FOUND"
+                ? NotFound(courseResult.Error)
+                : new ObjectResult(courseResult.Error);
+        }
+
+        Result<CourseStatsDto> statsResult = await sender.Send(new GetCourseStatsQuery(courseId, userId), ct).ConfigureAwait(false);
+        CourseStatsDto? stats = statsResult.IsSuccess ? statsResult.Value : null;
+
+        var overview = new
+        {
+            course = courseResult.Value,
+            stats = new
+            {
+                activeLearners = stats?.ActiveLearners ?? 0,
+                activeLearnersChangeWeekly = 0,
+                completedLearners = stats?.CompletedLearners ?? 0,
+                completionRatePercent = stats?.CompletionRate ?? 0,
+                completionTargetPercent = 0,
+                totalChapters = stats?.ChapterCount ?? 0,
+                publishedChapters = stats?.ChapterCount ?? 0,
+                draftChapters = 0,
+                totalComments = stats?.CommentCount ?? 0,
+                newCommentsCount = 0,
+                avgResponseTimeHours = 0,
+                totalRatings = courseResult.Value.RatingCount,
+                averageRating = courseResult.Value.RatingAvg ?? 0,
+                fiveStarPercentage = 0,
+                totalRecommendations = stats?.NominationCount ?? 0,
+                systemRank = 0
+            },
+            ranking = new
+            {
+                timeRange = string.IsNullOrWhiteSpace(timeRange) ? "ALL_TIME" : timeRange,
+                byStudents = new
+                {
+                    rank = 0,
+                    totalCourses = 0,
+                    percentileTop = 0,
+                    classSize = stats?.ActiveLearners ?? 0
+                },
+                byRecommendations = new
+                {
+                    rank = 0,
+                    totalCourses = 0,
+                    isTop3 = false,
+                    totalRecommendations = stats?.NominationCount ?? 0
+                },
+                byRatings = new
+                {
+                    rank = 0,
+                    totalCourses = 0,
+                    percentileTop = 0,
+                    ratingsCount = courseResult.Value.RatingCount,
+                    averageRating = courseResult.Value.RatingAvg ?? 0
+                }
+            },
+            pendingSubmissions = Array.Empty<object>(),
+            pendingRequests = Array.Empty<object>(),
+            reports = Array.Empty<object>()
+        };
+
+        return Ok(overview);
+    }
+
+    [Authorize]
+    [HttpPut("{courseId:guid}/nomination")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> NominateCourse([FromRoute] Guid courseId, CancellationToken ct)
+    {
+        if (!TryGetCurrentUserId(out Guid userId))
+        {
+            return Unauthorized(Error.Unauthenticated("Phiên đăng nhập không hợp lệ."));
+        }
+
+        Result result = await sender.Send(new NominateCourseCommand(courseId, userId), ct).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            if (result.Error.Code == "COURSE_NOT_FOUND")
+            {
+                return NotFound(result.Error);
+            }
+
+            if (result.Error.Code == "NOT_ELIGIBLE_TO_NOMINATE")
+            {
+                return BadRequest(result.Error);
+            }
+
+            return new ObjectResult(result.Error);
+        }
+
+        return NoContent();
+    }
+
+    [Authorize]
+    [HttpDelete("{courseId:guid}/nomination")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> WithdrawNomination([FromRoute] Guid courseId, CancellationToken ct)
+    {
+        if (!TryGetCurrentUserId(out Guid userId))
+        {
+            return Unauthorized(Error.Unauthenticated("Phiên đăng nhập không hợp lệ."));
+        }
+
+        Result result = await sender.Send(new WithdrawNominationCommand(courseId, userId), ct).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            if (result.Error.Code == "COURSE_NOT_FOUND")
+            {
+                return NotFound(result.Error);
+            }
+
+            return new ObjectResult(result.Error);
+        }
+
+        return NoContent();
+    }
+
+    [AllowAnonymous]
+    [HttpGet("{courseId:guid}/nominations/summary")]
+    [ProducesResponseType<NominationSummaryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetNominationSummary([FromRoute] Guid courseId, CancellationToken ct)
+    {
+        Guid? userId = TryGetCurrentUserId(out Guid uid) ? uid : null;
+        Result<NominationSummaryDto> result = await sender.Send(new GetNominationSummaryQuery(courseId, userId), ct).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            if (result.Error.Code == "COURSE_NOT_FOUND")
+            {
+                return NotFound(result.Error);
+            }
+
+            return new ObjectResult(result.Error);
+        }
+
+        return Ok(result.Value);
+    }
+
+    [Authorize]
+    [HttpPost("{courseId:guid}/submit-review")]
+    [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> SubmitForReview([FromRoute] Guid courseId, CancellationToken ct) =>
+        ExecutePublishCommandAsync(userId => new SubmitCourseForReviewCommand(courseId, userId), ct);
+
+    [Authorize]
+    [HttpPost("{courseId:guid}/cancel-review")]
+    [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> CancelReview([FromRoute] Guid courseId, CancellationToken ct) =>
+        ExecutePublishCommandAsync(userId => new CancelCourseReviewCommand(courseId, userId), ct);
+
+    [Authorize]
+    [HttpPost("{courseId:guid}/unpublish")]
+    [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Unpublish([FromRoute] Guid courseId, CancellationToken ct) =>
+        ExecutePublishCommandAsync(userId => new UnpublishCourseCommand(courseId, userId), ct);
+
+    private async Task<IActionResult> ExecutePublishCommandAsync(
+        Func<Guid, IRequest<Result<CourseDto>>> commandFactory,
+        CancellationToken ct)
+    {
+        if (!TryGetCurrentUserId(out Guid userId))
+        {
+            return Unauthorized(Error.Unauthenticated("Phiên đăng nhập không hợp lệ."));
+        }
+
+        Result<CourseDto> result = await sender.Send(commandFactory(userId), ct).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
             return new ObjectResult(result.Error);
         }
 

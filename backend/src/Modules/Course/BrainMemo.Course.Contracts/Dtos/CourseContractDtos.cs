@@ -49,7 +49,8 @@ public sealed record CourseSnapshotDto(
     IReadOnlyList<string> Tags,
     uint Revision,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? CoverStorageKey = null);
 
 public sealed record EnrollmentFactDto(
     Guid EnrollmentId,
@@ -89,7 +90,21 @@ public sealed record CourseDto(
     DateTimeOffset UpdatedAt,
     CourseViewerDto Viewer,
     double? RatingAvg,
-    int RatingCount);
+    int RatingCount,
+    string PublishStatus = "DRAFT",
+    DateTimeOffset? SubmittedForReviewAt = null,
+    DateTimeOffset? PublishedAt = null,
+    string? RejectionReason = null);
+
+public sealed record CourseReviewQueueItemDto(
+    Guid CourseId,
+    string Name,
+    string? Description,
+    string AccessMode,
+    string PublishStatus,
+    UserRefDto Owner,
+    DateTimeOffset? SubmittedForReviewAt,
+    string? RejectionReason);
 
 public sealed record CourseCardDto(
     Guid Id,
@@ -103,7 +118,8 @@ public sealed record CourseCardDto(
     double? RatingAvg,
     int RatingCount,
     int NominationCount,
-    double? ProgressPercent);
+    double? ProgressPercent,
+    string PublishStatus = "DRAFT");
 
 public sealed record CourseStatsDto(
     int ActiveLearners,

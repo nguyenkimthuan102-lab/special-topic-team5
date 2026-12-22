@@ -1,180 +1,145 @@
-import { ArrowRight, Star, Users } from 'lucide-react';
+import { ChevronRight, Globe, Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import defaultCourseCover from '@/assets/courses';
 
 export interface HorizontalCourseRowItem {
   id: string;
   title: string;
-  coverUrl?: string;
+  coverUrl?: string | null;
   authorName: string;
   categoryTag?: string;
-  levelTag?: string;
-  statusBadge?: string;
-  rating?: number;
-  learnerCount: number;
-  chapterCount?: number;
-  updatedAtText?: string;
+  topicTag?: string;
+  statusBadge: 'UPDATING' | 'COMPLETED';
+  accessMode: 'PUBLIC' | 'PRIVATE';
+  learnerCountText: string;
+  lessonInfoText?: string;
 }
 
-const DEFAULT_RECENTLY_UPDATED: HorizontalCourseRowItem[] = [
-  {
-    id: 'crs-01',
-    title: 'Python Nâng Cao & Tối Ưu Thuật Toán',
-    authorName: 'TS. Đỗ Hoàng Nam',
-    categoryTag: 'Python',
-    levelTag: 'Nâng cao',
-    statusBadge: 'Đang cập nhật',
-    rating: 4.8,
-    learnerCount: 1240,
-    chapterCount: 12,
-    updatedAtText: 'Cập nhật hôm qua',
-  },
-  {
-    id: 'crs-02',
-    title: 'Trí Tuệ Nhân Tạo & Prompt Engineering',
-    authorName: 'ThS. Nguyễn Lan Anh',
-    categoryTag: 'AI & Data',
-    levelTag: 'Trung cấp',
-    statusBadge: 'Công khai',
-    rating: 4.9,
-    learnerCount: 2150,
-    chapterCount: 8,
-    updatedAtText: 'Cập nhật 2 ngày trước',
-  },
-  {
-    id: 'crs-03',
-    title: 'Cấu Trúc Dữ Liệu & Giải Thuật Thực Chiến',
-    authorName: 'TS. Trần Minh Khoa',
-    categoryTag: 'Thuật toán',
-    levelTag: 'Nâng cao',
-    statusBadge: 'Công khai',
-    rating: 4.7,
-    learnerCount: 980,
-    chapterCount: 15,
-    updatedAtText: 'Cập nhật 3 ngày trước',
-  },
-  {
-    id: 'crs-04',
-    title: 'Lập trình Giao diện Web Hiện đại với Next.js & Tailwind',
-    authorName: 'Kỹ sư Vũ Thành Đạt',
-    categoryTag: 'Frontend',
-    levelTag: 'Cơ bản',
-    statusBadge: 'Đang cập nhật',
-    rating: 4.9,
-    learnerCount: 1840,
-    chapterCount: 10,
-    updatedAtText: 'Cập nhật tuần này',
-  },
-  {
-    id: 'crs-05',
-    title: 'Hệ Quản Trị Cơ Sở Dữ Liệu Phân Tán & Tối Ưu SQL',
-    authorName: 'PGS. TS. Lê Quốc Huy',
-    categoryTag: 'Database',
-    levelTag: 'Chuyên gia',
-    statusBadge: 'Công khai',
-    rating: 4.8,
-    learnerCount: 750,
-    chapterCount: 14,
-    updatedAtText: 'Cập nhật tuần này',
-  },
-];
-
 export function RecentlyUpdatedSection({
-  courses = DEFAULT_RECENTLY_UPDATED,
+  courses = [],
+  isLoading = false,
 }: {
   courses?: HorizontalCourseRowItem[];
+  isLoading?: boolean;
 }) {
   return (
     <section className="space-y-4">
       {/* Section Header */}
       <div className="flex items-center justify-between border-b border-border/60 pb-3">
-        <div className="flex items-center gap-3">
-          <span className="h-6 w-1 rounded-full bg-brand-orange" aria-hidden="true" />
-          <h2 className="font-serif text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+        <div className="flex items-center gap-2.5">
+          <span className="h-5 w-1 rounded-full bg-brand-orange" aria-hidden="true" />
+          <h2 className="font-serif text-lg sm:text-xl font-bold tracking-tight text-foreground">
             MỚI CẬP NHẬT
           </h2>
         </div>
         <Link
           to="/courses?sort=RECENTLY_UPDATED"
-          className="inline-flex items-center gap-1 text-sm font-semibold text-brand-orange hover:underline"
+          className="flex items-center gap-0.5 text-xs sm:text-sm font-semibold text-brand-orange hover:underline"
         >
-          <span>Xem tất cả</span>
-          <ArrowRight className="h-4 w-4" />
+          <span>Xem thêm</span>
+          <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
 
-      {/* 5 Horizontal Course Rows */}
-      <div className="space-y-3">
-        {courses.slice(0, 5).map((course) => (
-          <article
-            key={course.id}
-            className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm transition-all hover:border-brand-orange/40 hover:shadow-md"
-          >
-            {/* Left: 80x80 Cover + Content Info */}
-            <div className="flex items-center gap-4">
-              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-border bg-muted">
-                <img
-                  src={course.coverUrl || defaultCourseCover}
-                  alt={course.title}
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  loading="lazy"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                {/* Tags row */}
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {course.categoryTag && (
-                    <span className="rounded-md bg-brand-orange/10 px-2 py-0.5 font-semibold text-brand-orange">
-                      {course.categoryTag}
-                    </span>
-                  )}
-                  {course.levelTag && (
-                    <span className="rounded-md bg-secondary px-2 py-0.5 text-muted-foreground">
-                      {course.levelTag}
-                    </span>
-                  )}
-                  {course.statusBadge && (
-                    <span className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">
-                      {course.statusBadge}
-                    </span>
-                  )}
-                  {course.rating && (
-                    <span className="flex items-center gap-1 font-semibold text-amber-500">
-                      <Star className="h-3 w-3 fill-current" />
-                      <span>{course.rating.toFixed(1)}</span>
-                    </span>
-                  )}
+      {/* Horizontal Course Rows */}
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="h-24 rounded-2xl border border-border bg-card animate-pulse" />
+          ))}
+        </div>
+      ) : courses.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border bg-card/50 p-6 text-center text-sm text-muted-foreground">
+          Chưa có khóa học nào được cập nhật gần đây.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {courses.slice(0, 5).map((course) => (
+            <article
+              key={course.id}
+              className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs transition-all hover:border-brand-orange/40 hover:shadow-md"
+            >
+              {/* Left: Icon Thumbnail + Information */}
+              <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+                <div className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-xl overflow-hidden border border-border/60 bg-muted">
+                  <img
+                    src={course.coverUrl || defaultCourseCover}
+                    alt={course.title}
+                    onError={(e) => {
+                      e.currentTarget.src = defaultCourseCover;
+                    }}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
 
-                {/* Title */}
-                <h3 className="font-serif text-base font-bold text-foreground group-hover:text-brand-orange transition-colors">
-                  <Link to={`/courses/${course.id}`}>{course.title}</Link>
-                </h3>
+                <div className="space-y-1.5 min-w-0">
+                  {/* Badges line */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {course.categoryTag && (
+                      <span className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        {course.categoryTag}
+                      </span>
+                    )}
+                    {course.topicTag && (
+                      <span className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        {course.topicTag}
+                      </span>
+                    )}
 
-                {/* Author and metadata */}
-                <p className="text-xs text-muted-foreground">
-                  <span>Chủ khóa: {course.authorName}</span>
-                  {course.updatedAtText && (
-                    <span> • {course.updatedAtText}</span>
-                  )}
-                </p>
-              </div>
-            </div>
+                    {course.statusBadge === 'UPDATING' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-orange/15 border border-brand-orange/30 px-2 py-0.5 text-[10px] font-semibold text-brand-orange">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand-orange" />
+                        <span>Đang cập nhật</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        <span>Đã hoàn thành</span>
+                      </span>
+                    )}
 
-            {/* Right: Learners count and arrow link */}
-            <div className="flex shrink-0 items-center justify-between sm:flex-col sm:items-end gap-1 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <Users className="h-3.5 w-3.5" />
-                <span>{course.learnerCount.toLocaleString('vi-VN')} học viên</span>
-              </span>
-              <div className="hidden sm:flex items-center gap-1 text-brand-orange font-semibold group-hover:translate-x-1 transition-transform">
-                <ArrowRight className="h-4 w-4" />
+                    <span className="inline-flex items-center gap-1 rounded-md bg-secondary/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {course.accessMode === 'PUBLIC' ? (
+                        <>
+                          <Globe className="h-3 w-3" />
+                          <span>Public</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3 w-3" />
+                          <span>Riêng tư</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Title */}
+                  <h3 className="font-serif text-sm sm:text-base font-bold text-foreground group-hover:text-brand-orange transition-colors truncate">
+                    <Link to={`/courses/${course.id}`}>{course.title}</Link>
+                  </h3>
+
+                  {/* Author and lesson info */}
+                  <p className="text-xs text-muted-foreground truncate">
+                    <span className="font-medium text-foreground/80">Chủ khóa: {course.authorName}</span>
+                    {course.lessonInfoText && (
+                      <>
+                        <span className="mx-1.5">•</span>
+                        <span>{course.lessonInfoText}</span>
+                      </>
+                    )}
+                  </p>
+                </div>
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
+
+              {/* Right: Learners count and arrow link */}
+              <div className="flex shrink-0 items-center justify-between sm:justify-end gap-1.5 text-xs sm:text-sm font-semibold text-muted-foreground group-hover:text-brand-orange transition-colors">
+                <span>{course.learnerCountText}</span>
+                <ChevronRight className="h-4 w-4" />
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

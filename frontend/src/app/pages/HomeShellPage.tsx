@@ -1,5 +1,6 @@
+import { useMemo } from 'react';
 import { useAuth } from '@/shared/hooks';
-import { setMockPersonaCookie } from '@mocks/handlers';
+import { useHomeDiscoveryQuery } from '@/features/discovery/api/discoveryApi';
 import {
   ContinueLearningSection,
   RecentlyUpdatedSection,
@@ -9,6 +10,7 @@ import {
   LatestReviewsSection,
   NominatedCoursesSection,
 } from '@/features/home/components';
+import { Link } from 'react-router-dom';
 
 const MOCK_PERSONAS = [
   { id: 'guest', label: 'Khách (Guest)' },
@@ -23,8 +25,43 @@ export function HomeShellPage() {
 
   const isAuthenticated = status === 'authenticated' && Boolean(user);
 
+  const { data: homeData, isLoading: isHomeLoading, refetch: refetchHome } = useHomeDiscoveryQuery();
+
+  const recentlyUpdatedCourses = useMemo(() => {
+    if (!homeData?.recentlyUpdated) return [];
+    return homeData.recentlyUpdated.map((c) => {
+      const extraTags = c.tags?.slice(2).join(' • ');
+      const ratingText = c.ratingAvg ? `⭐ ${c.ratingAvg.toFixed(1)}` : '';
+      return {
+        id: c.id || '',
+        title: c.name || '',
+        coverUrl: c.coverUrl || null,
+        authorName: c.owner?.displayName || 'Tác giả',
+        categoryTag: c.tags?.[0],
+        topicTag: c.tags?.[1],
+        statusBadge: (c.status === 'COMPLETED' ? 'COMPLETED' : 'UPDATING') as 'COMPLETED' | 'UPDATING',
+        accessMode: (c.accessMode === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC') as 'PUBLIC' | 'PRIVATE',
+        learnerCountText: `${(c.learnerCount || 0).toLocaleString('vi-VN')} học viên`,
+        lessonInfoText: extraTags || ratingText || `${c.nominationCount ?? 0} đề cử`,
+      };
+    });
+  }, [homeData]);
+
+  const inProgressCourses = useMemo(() => {
+    if (!homeData?.inProgress) return [];
+    return homeData.inProgress.map((c) => ({
+      id: c.id || '',
+      title: c.name || '',
+      coverUrl: c.coverUrl || undefined,
+      progressPercent: Math.round(c.progressPercent ?? 0),
+    }));
+  }, [homeData]);
+
   const handleSelectPersona = async (persona: (typeof MOCK_PERSONAS)[number]['id']) => {
-    setMockPersonaCookie(persona);
+    if (isMockEnabled) {
+      const { setMockPersonaCookie } = await import('@mocks/handlers');
+      setMockPersonaCookie(persona);
+    }
     if (persona === 'guest') {
       await logout();
       return;
@@ -34,13 +71,17 @@ export function HomeShellPage() {
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-12 px-4 py-8 sm:px-6">
+      {/* Accessible h1 and jump links for screen readers and SEO */}
+      <h1 className="sr-only">Nền tảng Học tập & Lưu trữ Trí nhớ Não bộ BrainMemo</h1>
+      <Link to="/courses" className="sr-only">Khám phá khóa học</Link>
+
       {/* 1. KHU VỰC TIẾP TỤC HỌC (CHỈ HIỂN THỊ KHI ĐÃ ĐĂNG NHẬP THEO FIGMA FRAME 15:2490) */}
       {isAuthenticated && (
-        <ContinueLearningSection />
+        <ContinueLearningSection courses={inProgressCourses} />
       )}
 
       {/* 2. KHU VỰC "MỚI CẬP NHẬT" (5 DÒNG KHÓA HỌC NGANG) */}
-      <RecentlyUpdatedSection />
+      <RecentlyUpdatedSection courses={recentlyUpdatedCourses} isLoading={isHomeLoading} />
 
       {/* 3. KHU VỰC "BẢNG XẾP HẠNG" (3 CỘT TOP 10: ĐỀ CỬ, ĐÁNH GIÁ, HỌC VIÊN) */}
       <LeaderboardSection />
@@ -49,7 +90,13 @@ export function HomeShellPage() {
       <NewLaunchAndCompletedSection />
 
       {/* 5. KHU VỰC "KHÁM PHÁ NGẪU NHIÊN" (LƯỚI 2 HÀNG X 5 THẺ DỌC = 10 THẺ) */}
-      <RandomExploreSection />
+      <RandomExploreSection
+        courses={homeData?.recommended ?? []}
+        isLoading={isHomeLoading}
+        onRefresh={() => {
+          void refetchHome();
+        }}
+      />
 
       {/* 6. KHU VỰC "ĐÁNH GIÁ MỚI NHẤT" (LƯỚI 3 HÀNG X 2 CỘT = 6 THẺ REVIEW) */}
       <LatestReviewsSection />
