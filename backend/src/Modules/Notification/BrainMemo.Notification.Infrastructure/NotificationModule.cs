@@ -54,6 +54,8 @@ public sealed class NotificationModule : IModule
                 NotificationDbContext.DefaultMySqlServerVersion));
 
         services.AddScoped<IEmailDeliveryRepository, EmailDeliveryRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IAnnouncementRepository, AnnouncementRepository>();
         services.TryAddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();
         services.TryAddSingleton<IEmailRetryDelay, SystemEmailRetryDelay>();
         services.TryAddSingleton<IEmailSender, SmtpEmailSender>();
