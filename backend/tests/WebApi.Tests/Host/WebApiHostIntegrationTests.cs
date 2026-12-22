@@ -5,7 +5,9 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using BrainMemo.BuildingBlocks.Abstractions.Ai;
 using BrainMemo.BuildingBlocks.Abstractions.Outbox;
+using BrainMemo.BuildingBlocks.Infrastructure.Ai;
 using BrainMemo.BuildingBlocks.Infrastructure.Outbox;
 using BrainMemo.SharedKernel.Results;
 using BrainMemo.WebApi.Errors;
@@ -203,6 +205,77 @@ public sealed class WebApiHostIntegrationTests
         Assert.Contains(hostedServices, service => service is OutboxDispatcher);
     }
 
+    [Fact]
+    public async Task ReadinessEndpoint_ReflectsPhoBertStatusWithoutLeakingApiKey()
+    {
+        const string fakeKey = "secret-readiness-test-key-never-expose";
+
+        await using TestWebApiFactory readyFactory = new(
+            services =>
+            {
+                services.AddSingleton<IPhoBertClient>(new StubPhoBertReadinessClient(
+                    new PhoBertReadinessStatus(true, "ready", "phobert-v2-mod-0.3.1-dual-sarcasm")));
+            },
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["PhoBert:InternalApiKey"] = fakeKey,
+            });
+
+        using (HttpClient readyClient = readyFactory.CreateClient())
+        {
+            HttpResponseMessage readyResp = await readyClient.GetAsync("/health/ready");
+            string readyBody = await readyResp.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, readyResp.StatusCode);
+            Assert.DoesNotContain(fakeKey, readyBody, StringComparison.Ordinal);
+            using JsonDocument doc = JsonDocument.Parse(readyBody);
+            Assert.Equal("Healthy", doc.RootElement.GetProperty("status").GetString());
+            JsonElement phobertCheck = doc.RootElement.GetProperty("checks").GetProperty("phobert");
+            Assert.Equal("Healthy", phobertCheck.GetProperty("status").GetString());
+            Assert.Equal("phobert-v2-mod-0.3.1-dual-sarcasm", phobertCheck.GetProperty("data").GetProperty("modelVersion").GetString());
+        }
+
+        await using TestWebApiFactory unreadyFactory = new(
+            services =>
+            {
+                services.AddSingleton<IPhoBertClient>(new StubPhoBertReadinessClient(
+                    new PhoBertReadinessStatus(false, "not_ready", null, PhoBertFailureKind.ServiceUnavailable, "HTTP_503")));
+            },
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["PhoBert:InternalApiKey"] = fakeKey,
+            });
+
+        using (HttpClient unreadyClient = unreadyFactory.CreateClient())
+        {
+            HttpResponseMessage unreadyResp = await unreadyClient.GetAsync("/health/ready");
+            string unreadyBody = await unreadyResp.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, unreadyResp.StatusCode);
+            Assert.DoesNotContain(fakeKey, unreadyBody, StringComparison.Ordinal);
+            using JsonDocument doc = JsonDocument.Parse(unreadyBody);
+            Assert.Equal("Unhealthy", doc.RootElement.GetProperty("status").GetString());
+            JsonElement phobertCheck = doc.RootElement.GetProperty("checks").GetProperty("phobert");
+            Assert.Equal("Unhealthy", phobertCheck.GetProperty("status").GetString());
+            Assert.Equal("HTTP_503", phobertCheck.GetProperty("data").GetProperty("diagnosticCode").GetString());
+
+            // Liveness /health remains Healthy even when PhoBERT dependency is down
+            HttpResponseMessage livenessResp = await unreadyClient.GetAsync("/health");
+            Assert.Equal(HttpStatusCode.OK, livenessResp.StatusCode);
+        }
+    }
+
+    [Fact]
+    public void PhoBertClient_IsRegisteredInHostDi()
+    {
+        using TestWebApiFactory factory = new();
+        using IServiceScope scope = factory.Services.CreateScope();
+
+        IPhoBertClient? client = scope.ServiceProvider.GetService<IPhoBertClient>();
+        Assert.NotNull(client);
+        Assert.IsType<PhoBertHttpClient>(client);
+    }
+
     private static string CreateJwt(string userId, string role, string accountStatus = "ACTIVE")
     {
         SymmetricSecurityKey key = new(Encoding.UTF8.GetBytes(TestSigningKey));
@@ -224,28 +297,59 @@ public sealed class WebApiHostIntegrationTests
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private sealed class TestWebApiFactory : WebApplicationFactory<Program>
+    private sealed class TestWebApiFactory(
+        Action<IServiceCollection>? configureTestServices = null,
+        IDictionary<string, string?>? extraConfig = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
+                Dictionary<string, string?> settings = new()
                 {
                     ["Jwt:Issuer"] = "brainmemo-api",
                     ["Jwt:Audience"] = "brainmemo-web",
                     ["Jwt:SigningKey"] = TestSigningKey,
                     ["Cors:AllowedOrigins"] = "http://localhost:5173",
                     ["Swagger:Enabled"] = "true",
-                });
+                };
+
+                if (extraConfig is not null)
+                {
+                    foreach (KeyValuePair<string, string?> kvp in extraConfig)
+                    {
+                        settings[kvp.Key] = kvp.Value;
+                    }
+                }
+
+                config.AddInMemoryCollection(settings);
             });
 
             builder.ConfigureServices(services =>
             {
                 services.AddControllers().AddApplicationPart(typeof(TestProbeController).Assembly);
+                configureTestServices?.Invoke(services);
             });
         }
+    }
+
+    private sealed class StubPhoBertReadinessClient(PhoBertReadinessStatus status) : IPhoBertClient
+    {
+        public Task<ModerationScore> Score(string text, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<PhoBertModerationResult> ModerateAsync(PhoBertModerationRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PhoBertModerationResult>> ModerateBatchAsync(IReadOnlyList<PhoBertModerationRequest> requests, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<PhoBertServiceInfo> GetInfoAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<PhoBertReadinessStatus> IsReadyAsync(CancellationToken ct = default) =>
+            Task.FromResult(status);
     }
 }
 
