@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BrainMemo.BuildingBlocks.Infrastructure.Ai;
 using BrainMemo.BuildingBlocks.Infrastructure.Outbox;
 using BrainMemo.BuildingBlocks.Infrastructure.Storage;
 using BrainMemo.SharedKernel.Results;
 using BrainMemo.SharedKernel.Time;
 using BrainMemo.WebApi.Errors;
+using BrainMemo.WebApi.Health;
 using BrainMemo.WebApi.Modules;
 using BrainMemo.WebApi.Options;
 using BrainMemo.WebApi.RateLimiting;
@@ -73,8 +75,10 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddBrainMemoRateLimiting();
 builder.Services.AddBrainMemoJwtAuthentication(builder.Configuration, builder.Environment);
+builder.Services.AddPhoBertClient(builder.Configuration, builder.Environment);
 builder.Services.AddHealthChecks()
-    .AddCheck("self", () => HealthCheckResult.Healthy("BrainMemo.WebApi is healthy."));
+    .AddCheck("self", () => HealthCheckResult.Healthy("BrainMemo.WebApi is healthy."), tags: ["live", "ready"])
+    .AddCheck<PhoBertReadinessHealthCheck>("phobert", tags: ["ready", "ai"]);
 builder.Services.AddBrainMemoSwagger();
 builder.Services.AddBrainMemoModules(mvcBuilder, builder.Configuration);
 builder.Services.AddOutboxDispatcher(builder.Configuration);
@@ -117,6 +121,7 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
+    Predicate = check => check.Tags.Contains("live"),
     ResponseWriter = async (httpContext, report) =>
     {
         IClock clock = httpContext.RequestServices.GetRequiredService<IClock>();
@@ -129,6 +134,35 @@ app.MapHealthChecks("/health", new HealthCheckOptions
             service = "BrainMemo.WebApi",
             utcNow = clock.UtcNow,
             modules = catalog.RegisteredModules,
+        };
+
+        await httpContext.Response.WriteAsJsonAsync(payload, httpContext.RequestAborted).ConfigureAwait(false);
+    },
+})
+.AllowAnonymous()
+.DisableRateLimiting();
+
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = async (httpContext, report) =>
+    {
+        IClock clock = httpContext.RequestServices.GetRequiredService<IClock>();
+
+        httpContext.Response.ContentType = "application/json; charset=utf-8";
+        var payload = new
+        {
+            status = report.Status.ToString(),
+            service = "BrainMemo.WebApi",
+            utcNow = clock.UtcNow,
+            checks = report.Entries.ToDictionary(
+                static entry => entry.Key,
+                static entry => new
+                {
+                    status = entry.Value.Status.ToString(),
+                    description = entry.Value.Description,
+                    data = entry.Value.Data,
+                }),
         };
 
         await httpContext.Response.WriteAsJsonAsync(payload, httpContext.RequestAborted).ConfigureAwait(false);
