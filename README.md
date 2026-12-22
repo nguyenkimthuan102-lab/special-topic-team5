@@ -1,14 +1,17 @@
-# BrainMemo - Nền tảng học tập trực tuyến
+# BrainMemo — Nền tảng Chợ Khóa Học Trực Tuyến
 
 ## Giới thiệu
 
-BrainMemo là nền tảng LMS cho phép người dùng tự do đăng tải, chia sẻ và sử dụng các bộ học liệu do chính người dùng tạo ra. Hệ thống hỗ trợ các chức năng tương tự Moodle, đồng thời cung cấp bài kiểm tra và học bằng flashcard.
+**BrainMemo** là nền tảng **Chợ khóa học trực tuyến**, nơi kết nối trực tiếp giữa **Người tạo khóa học** và **Người học**.
 
-## Điểm vượt trội so với các LMS khác
+Hệ thống cho phép giảng viên và người dùng tự do biên soạn, định giá, xuất bản và phân phối các khóa học miễn phí hoặc trả phí; đồng thời giúp người học dễ dàng tìm kiếm, thanh toán ghi danh, theo dõi tiến độ, làm bài kiểm tra, ôn tập bằng flashcard và đánh giá chất lượng khóa học.
 
-- **Đánh giá năng lực linh hoạt:** đánh giá học viên theo chuẩn đầu ra AUN QA.
-- **Kiểm duyệt nội dung tự động:** ứng dụng mô hình PhoBERT để quét và phát hiện nội dung vi phạm.
-- **Tự động sinh nội dung học tập:** tích hợp API LLM để sinh câu hỏi và flashcard, giảm công sức soạn thủ công.
+## Tính năng & Điểm nổi bật
+
+- **Chợ khóa học & Thanh toán trực tuyến:** Hỗ trợ khóa học miễn phí và trả phí; tích hợp thanh toán trực tuyến giúp kích hoạt quyền truy cập khóa học tự động, kết hợp tìm kiếm đa bộ lọc, bảng xếp hạng Top 10, đề cử và đánh giá sao minh bạch.
+- **Tự động sinh học liệu bằng AI:** Tích hợp mô hình ngôn ngữ lớn để hỗ trợ người tạo khóa học tự động sinh câu hỏi trắc nghiệm và flashcard từ nội dung bài giảng, giảm công sức soạn thảo thủ công.
+- **Kiểm duyệt nội dung tự động:** Ứng dụng mô hình PhoBERT để quét và phát hiện nội dung vi phạm, đảm bảo chất lượng và độ tin cậy cho chợ khóa học.
+- **Đánh giá năng lực chuyên sâu:** Hỗ trợ đo lường chuẩn đầu ra của người học bên cạnh hệ thống bài giảng, bài tập và bài kiểm tra trắc nghiệm, tự luận.
 
 ## Kiến trúc hệ thống
 
@@ -18,11 +21,12 @@ BrainMemo là nền tảng LMS cho phép người dùng tự do đăng tải, ch
 
 | Thành phần | Công nghệ |
 |---|---|
-| Backend | C# .NET (ASP.NET Core, EF Core, MediatR) |
-| Frontend | React + TypeScript + Vite + Tailwind CSS + shadcn/ui |
+| Backend | C# .NET 9, ASP.NET Core, EF Core, MediatR |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Radix UI |
 | Database | MySQL 8 |
-| Storage | Cloudflare R2 / MinIO (S3-compatible) |
-| AI Service | Python FastAPI + PhoBERT ONNX Runtime |
+| Storage | Cloudflare R2 / MinIO |
+| AI Service | Python FastAPI, PhoBERT ONNX Runtime |
+| Payment | Cổng thanh toán trực tuyến |
 | DevOps | Docker Compose, Nginx, Cloudflare DNS & SSL, Jenkins CI/CD |
 
 ## Thiết kế giao diện
