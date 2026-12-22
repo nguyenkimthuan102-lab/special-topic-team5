@@ -169,16 +169,39 @@ pipeline {
               if (env.DOCKER_AVAILABLE == 'true') {
                 sh '''
                   set -eu
-                  docker compose -f infra/docker-compose.dev.yml up -d --wait mysql
+                  CI_MYSQL_NAME="brainmemo-ci-${BUILD_NUMBER:-local}-mysql"
+                  docker rm -f "${CI_MYSQL_NAME}" >/dev/null 2>&1 || true
 
+                  docker run -d --rm \
+                    --name "${CI_MYSQL_NAME}" \
+                    -p 0:3306 \
+                    -e MYSQL_ROOT_PASSWORD=brainmemo_root_dev_pw \
+                    -e TZ=UTC \
+                    mysql:8.0 \
+                    --character-set-server=utf8mb4 \
+                    --collation-server=utf8mb4_0900_ai_ci \
+                    --default-time-zone=+00:00
+
+                  echo "Waiting for ${CI_MYSQL_NAME} to be ready..."
+                  i=0
+                  until docker exec "${CI_MYSQL_NAME}" mysqladmin ping -h 127.0.0.1 -u root -pbrainmemo_root_dev_pw >/dev/null 2>&1; do
+                    i=$((i + 1))
+                    if [ "${i}" -ge 45 ]; then
+                      echo "ERROR: ${CI_MYSQL_NAME} did not become ready in time."
+                      docker logs "${CI_MYSQL_NAME}" || true
+                      exit 1
+                    fi
+                    sleep 2
+                  done
+
+                  MYSQL_HOST_PORT="$(docker port "${CI_MYSQL_NAME}" 3306/tcp | head -n1 | awk -F: '{print $NF}')"
                   MYSQL_HOST="127.0.0.1"
-                  MYSQL_TARGET_PORT="${MYSQL_PORT:-3307}"
+                  MYSQL_TARGET_PORT="${MYSQL_HOST_PORT}"
                   if ! bash -c "timeout 2 bash -c 'cat </dev/null >/dev/tcp/127.0.0.1/${MYSQL_TARGET_PORT}'" 2>/dev/null; then
                     if bash -c "timeout 2 bash -c 'cat </dev/null >/dev/tcp/host.docker.internal/${MYSQL_TARGET_PORT}'" 2>/dev/null; then
                       MYSQL_HOST="host.docker.internal"
                     else
-                      MYSQL_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q mysql)"
-                      MYSQL_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MYSQL_CID}" 2>/dev/null || true)"
+                      MYSQL_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${CI_MYSQL_NAME}" 2>/dev/null || true)"
                       if [ -n "${MYSQL_IP}" ]; then
                         MYSQL_HOST="${MYSQL_IP}"
                         MYSQL_TARGET_PORT="3306"
@@ -186,7 +209,7 @@ pipeline {
                     fi
                   fi
 
-                  export BRAINMEMO_TEST_MYSQL_CONNECTION="Server=${MYSQL_HOST};Port=${MYSQL_TARGET_PORT};User ID=root;Password=${MYSQL_ROOT_PASSWORD:-brainmemo_root_dev_pw};SslMode=None;AllowPublicKeyRetrieval=True;AllowUserVariables=True;"
+                  export BRAINMEMO_TEST_MYSQL_CONNECTION="Server=${MYSQL_HOST};Port=${MYSQL_TARGET_PORT};User ID=root;Password=brainmemo_root_dev_pw;SslMode=None;AllowPublicKeyRetrieval=True;AllowUserVariables=True;"
                   echo "Using BRAINMEMO_TEST_MYSQL_CONNECTION -> ${MYSQL_HOST}:${MYSQL_TARGET_PORT}"
 
                   dotnet restore backend/BrainMemo.sln
@@ -217,7 +240,7 @@ pipeline {
             always {
               script {
                 if (env.DOCKER_AVAILABLE == 'true') {
-                  sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans || true'
+                  sh 'docker rm -f "brainmemo-ci-${BUILD_NUMBER:-local}-mysql" >/dev/null 2>&1 || true'
                 }
               }
             }
@@ -231,16 +254,44 @@ pipeline {
           steps {
             sh '''
               set -eu
-              docker compose -f infra/docker-compose.dev.yml up -d --wait minio
-              docker compose -f infra/docker-compose.dev.yml up --exit-code-from minio-init minio-init
+              CI_MINIO_NAME="brainmemo-ci-${BUILD_NUMBER:-local}-minio"
+              docker rm -f "${CI_MINIO_NAME}" >/dev/null 2>&1 || true
 
-              S3_ENDPOINT="http://127.0.0.1:${MINIO_API_PORT:-9000}"
+              docker run -d --rm \
+                --name "${CI_MINIO_NAME}" \
+                -p 0:9000 \
+                -e MINIO_ROOT_USER=brainmemo_minio \
+                -e MINIO_ROOT_PASSWORD=brainmemo_minio_dev_pw \
+                pgsty/silo:latest server /data
+
+              echo "Waiting for ${CI_MINIO_NAME} to be ready..."
+              i=0
+              until docker exec "${CI_MINIO_NAME}" curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; do
+                i=$((i + 1))
+                if [ "${i}" -ge 30 ]; then
+                  echo "ERROR: ${CI_MINIO_NAME} did not become ready in time."
+                  exit 1
+                fi
+                sleep 2
+              done
+
+              docker run --rm \
+                --network "container:${CI_MINIO_NAME}" \
+                --entrypoint /bin/sh \
+                pgsty/mc:latest -c '
+                  set -e
+                  mc alias set local http://127.0.0.1:9000 brainmemo_minio brainmemo_minio_dev_pw
+                  mc mb --ignore-existing local/brainmemo-media
+                  mc anonymous set none local/brainmemo-media
+                '
+
+              MINIO_HOST_PORT="$(docker port "${CI_MINIO_NAME}" 9000/tcp | head -n1 | awk -F: '{print $NF}')"
+              S3_ENDPOINT="http://127.0.0.1:${MINIO_HOST_PORT}"
               if command -v curl >/dev/null 2>&1 && ! curl -fsS "${S3_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then
-                if curl -fsS "http://host.docker.internal:${MINIO_API_PORT:-9000}/minio/health/live" >/dev/null 2>&1; then
-                  S3_ENDPOINT="http://host.docker.internal:${MINIO_API_PORT:-9000}"
+                if curl -fsS "http://host.docker.internal:${MINIO_HOST_PORT}/minio/health/live" >/dev/null 2>&1; then
+                  S3_ENDPOINT="http://host.docker.internal:${MINIO_HOST_PORT}"
                 else
-                  MINIO_CID="$(docker compose -f infra/docker-compose.dev.yml ps -q minio)"
-                  MINIO_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${MINIO_CID}" 2>/dev/null || true)"
+                  MINIO_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${CI_MINIO_NAME}" 2>/dev/null || true)"
                   if [ -n "${MINIO_IP}" ]; then
                     S3_ENDPOINT="http://${MINIO_IP}:9000"
                   fi
@@ -248,9 +299,9 @@ pipeline {
               fi
 
               export S3__Endpoint="${S3_ENDPOINT}"
-              export S3__AccessKey="${MINIO_ROOT_USER:-brainmemo_minio}"
-              export S3__SecretKey="${MINIO_ROOT_PASSWORD:-brainmemo_minio_dev_pw}"
-              export S3__Bucket="${MINIO_BUCKET:-brainmemo-media}"
+              export S3__AccessKey="brainmemo_minio"
+              export S3__SecretKey="brainmemo_minio_dev_pw"
+              export S3__Bucket="brainmemo-media"
               export S3__ForcePathStyle="true"
 
               dotnet test backend/tests/WebApi.Tests/WebApi.Tests.csproj \
@@ -263,7 +314,7 @@ pipeline {
           }
           post {
             always {
-              sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans || true'
+              sh 'docker rm -f "brainmemo-ci-${BUILD_NUMBER:-local}-minio" >/dev/null 2>&1 || true'
             }
           }
         }
@@ -333,7 +384,10 @@ pipeline {
         always {
           script {
             if (env.DOCKER_AVAILABLE == 'true') {
-              sh 'docker compose -f infra/docker-compose.dev.yml down -v --remove-orphans >/dev/null 2>&1 || true'
+              sh '''
+                docker rm -f "brainmemo-ci-${BUILD_NUMBER:-local}-mysql" >/dev/null 2>&1 || true
+                docker rm -f "brainmemo-ci-${BUILD_NUMBER:-local}-minio" >/dev/null 2>&1 || true
+              '''
             }
           }
           archiveArtifacts artifacts: 'TestResults/*.trx', allowEmptyArchive: true
