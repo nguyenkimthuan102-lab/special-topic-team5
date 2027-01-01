@@ -218,50 +218,69 @@ export function AdminAuditLogsPage() {
   // Merge dynamic logs from backend/mock with default high-fidelity WORM records (fallback only in mock mode)
   const allLogs: AuditLogRowItem[] = useMemo(() => {
     if (data?.items && data.items.length > 0) {
-      const dynamicItems: AuditLogRowItem[] = data.items.map((log, idx) => {
+      const dynamicItems: AuditLogRowItem[] = data.items.map((log) => {
         let badgeType: 'red-dot' | 'amber-dot' | 'blue-dot' | 'green-dot' | 'solid-red' = 'amber-dot';
         let label = log.action as string;
 
-        const actionStr = log.action as string;
-        if (actionStr === 'REPORT_RESOLVE') {
-          label = 'Xử lý báo cáo';
+        const actionStr = String(log.action || '').toUpperCase();
+        if (actionStr === 'REPORT_RESOLVE' || actionStr === 'REPORTACCEPTED') {
+          label = actionStr === 'REPORTACCEPTED' ? 'Chấp nhận báo cáo' : 'Xử lý báo cáo';
           badgeType = 'amber-dot';
+        } else if (actionStr === 'REPORTREJECTED') {
+          label = 'Từ chối báo cáo';
+          badgeType = 'blue-dot';
         } else if (actionStr === 'SANCTION_APPLY') {
           label = 'Áp dụng chế tài';
           badgeType = 'red-dot';
-        } else if (actionStr === 'SANCTION_LIFT' || actionStr === 'ACCOUNT_UNLOCK') {
+        } else if (actionStr === 'SANCTION_LIFT' || actionStr === 'SANCTIONLIFTED' || actionStr === 'ACCOUNT_UNLOCK') {
           label = 'Gỡ chế tài';
           badgeType = 'green-dot';
-        } else if (actionStr === 'COMMENT_DELETE' || actionStr === 'ACCOUNT_LOCK') {
-          label = actionStr === 'COMMENT_DELETE' ? 'Xóa bình luận' : 'Khóa tài khoản';
+        } else if (
+          actionStr === 'COMMENT_DELETE' ||
+          actionStr === 'COMMENTDELETED' ||
+          actionStr === 'ACCOUNT_LOCK' ||
+          actionStr === 'ACCOUNTLOCKEDTEMPORARY' ||
+          actionStr === 'ACCOUNTLOCKEDPERMANENT'
+        ) {
+          label =
+            actionStr === 'COMMENT_DELETE' || actionStr === 'COMMENTDELETED'
+              ? 'Xóa bình luận'
+              : 'Khóa tài khoản';
           badgeType = 'red-dot';
-        } else if (actionStr === 'COURSE_HIDE') {
+        } else if (actionStr === 'COURSE_HIDE' || actionStr === 'COURSEHIDDEN') {
           label = 'Tạm ẩn khóa';
           badgeType = 'amber-dot';
-        } else if (actionStr === 'COURSE_RESTORE') {
+        } else if (actionStr === 'COURSE_RESTORE' || actionStr === 'COURSERESTORED') {
           label = 'Khôi phục khóa';
           badgeType = 'green-dot';
         }
 
+        const displayReason = log.reason || log.note || 'Bản ghi kiểm toán tự động ghi nhận';
+        const displayTarget = log.objectLabel || log.objectId;
+
         return {
           id: log.id,
-          wormCode: `#LOG-98${String(10 + idx).padStart(2, '0')}-0${idx + 1}`,
+          wormCode: `#LOG-${log.id.substring(0, 8).toUpperCase()}`,
           occurredAt: new Date(log.occurredAt).toLocaleString('vi-VN'),
-          actorName: log.actorName || (log.actorType === 'ADMIN' ? 'Nguyễn Hoàng Anh' : 'Hệ thống AI'),
-          actorRole: log.actorType === 'ADMIN' ? 'Admin Cấp cao' : 'System Bot',
-          actorInitials: (log.actorName || 'HA').substring(0, 2).toUpperCase(),
-          actorIp: log.ipAddress || '118.70.192.44',
+          actorName: log.actorName || (log.actorType === 'ADMIN' ? 'Admin Kiểm duyệt' : 'Hệ thống AI'),
+          actorRole: log.actorType === 'ADMIN' ? 'Admin' : 'System Bot',
+          actorInitials: (log.actorName || 'AD').substring(0, 2).toUpperCase(),
+          actorIp: log.ipAddress || 'localhost',
           actionCode: log.action,
           actionLabel: label,
           actionBadgeType: badgeType,
-          targetName: log.objectId,
-          targetSub: `Loại: ${log.objectType}`,
+          targetName: displayTarget,
+          targetSub: `Loại: ${log.objectType} • ID: ${log.objectId.substring(0, 8)}`,
           targetIcon: 'external',
           targetType: log.objectType,
-          reason: log.note || 'Bản ghi kiểm toán tự động ghi nhận',
-          fullReason: log.note || 'Bản ghi kiểm toán tự động ghi nhận',
+          reason: displayReason,
+          fullReason: displayReason,
           sha256Hash: `a${log.id.replace(/-/g, '')}f00a08e3b0c44298fc1c149afbf4c8996fb92427ae41e464`,
-          metadata: (log.metadata as Record<string, unknown>) || {},
+          metadata: (log.metadata as Record<string, unknown>) || {
+            reportId: log.reportId,
+            sanctionId: log.sanctionId,
+            details: log.details,
+          },
         };
       });
 
@@ -638,8 +657,8 @@ export function AdminAuditLogsPage() {
             </div>
             <span className="text-zinc-600">|</span>
             <span className="text-zinc-400">
-              Hiển thị <strong className="text-zinc-200">1 - {filteredLogs.length}</strong> trong tổng số{' '}
-              <strong className="text-zinc-200">3,842</strong> bản ghi
+              Hiển thị <strong className="text-zinc-200">{filteredLogs.length > 0 ? 1 : 0} - {filteredLogs.length}</strong> trong tổng số{' '}
+              <strong className="text-zinc-200">{isMock ? '3,842' : (data?.meta?.total ?? filteredLogs.length)}</strong> bản ghi
             </span>
           </div>
 
