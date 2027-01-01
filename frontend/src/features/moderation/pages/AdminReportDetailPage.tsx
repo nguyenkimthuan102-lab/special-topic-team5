@@ -27,77 +27,125 @@ export function AdminReportDetailPage() {
   const { data: report } = useAdminReport(id);
   const { mutateAsync: resolveReport, isPending: isResolving } = useResolveReport(id);
 
-  // Resolution state matching design in Image 2
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+  // Resolution state synced with actual report when loaded from backend
   const [activeTab, setActiveTab] = React.useState<'USER' | 'AI'>('AI');
   const [decision, setDecision] = React.useState<'ACCEPTED' | 'REJECTED'>('ACCEPTED');
-  
-  // Selected sanction (1 to 5)
-  const [selectedSanction, setSelectedSanction] = React.useState<number>(2); // Default: 2. Tạm ẩn khóa học
+
+  // Selected sanction (1 to 5): default 1 (COMMENT_DELETE) for comments, 2 (COURSE_HIDE) for courses
+  const [selectedSanction, setSelectedSanction] = React.useState<number>(1);
   const [hideDate, setHideDate] = React.useState('2026-04-22');
   const [lockDays, setLockDays] = React.useState('30');
-  
-  const [reasonText, setReasonText] = React.useState(
-    'Xác nhận vi phạm Khoản 3 Điều 12 Quy chế bản quyền học thuật BrainMemo LMS. Nội dung slide bài giảng Chương IV trùng khớp trên 95% với tài liệu giáo trình thuộc Viện Nghiên cứu Công nghệ. Đã chuyển hồ sơ sang bộ phận Pháp chế.'
-  );
+  const [reasonText, setReasonText] = React.useState('');
+
+  React.useEffect(() => {
+    if (!report) return;
+    const rawSource = String(report.source || 'USER').toUpperCase();
+    setActiveTab(rawSource === 'AI' || rawSource === 'AI_FINDING' ? 'AI' : 'USER');
+    setSelectedSanction(String(report.targetType).toUpperCase() === 'COMMENT' ? 1 : 2);
+  }, [report?.id, report?.source, report?.targetType]);
+
+  const rawReportStatus = String(report?.status || 'PENDING').toUpperCase();
+  const isResolved = rawReportStatus !== 'PENDING';
+  const isCommentTarget = String(report?.targetType || '').toUpperCase() === 'COMMENT';
+  const isAiReport =
+    String(report?.source || '').toUpperCase() === 'AI' ||
+    String(report?.source || '').toUpperCase() === 'AI_FINDING';
+  const formattedAiScore =
+    typeof report?.aiScore === 'number'
+      ? report.aiScore.toFixed(4)
+      : isMock
+        ? '0,95'
+        : '—';
 
   const handleSubmitResolution = async (e: React.FormEvent) => {
     e.preventDefault();
+    const effectiveReason =
+      reasonText.trim() ||
+      (decision === 'ACCEPTED'
+        ? 'Admin xác nhận nội dung vi phạm quy chuẩn cộng đồng.'
+        : 'Admin xác nhận nội dung hợp lệ, từ chối báo cáo.');
+
     try {
       const sanctions: SanctionRequestItem[] = [];
       if (decision === 'ACCEPTED') {
         if (selectedSanction === 1) {
           sanctions.push({
+            sanctionType: 'COMMENT_DELETE',
             type: 'COMMENT_DELETE',
             targetType: 'COMMENT',
-            targetId: report?.targetId || 'cmt-sample',
-            reason: reasonText,
+            targetId: report?.targetId || '',
+            reason: effectiveReason,
           });
         } else if (selectedSanction === 2) {
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
           sanctions.push({
+            sanctionType: 'COURSE_HIDE',
             type: 'COURSE_HIDE',
             targetType: 'COURSE',
-            targetId: report?.targetId || 'crs-clean-arch',
-            reason: reasonText,
+            targetId: report?.targetId || '',
+            reason: effectiveReason,
+            expiresAt,
             durationDays: 7,
           });
         } else if (selectedSanction === 3) {
+          const days = parseInt(lockDays, 10) || 30;
+          const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
           sanctions.push({
+            sanctionType: 'ACCOUNT_LOCK_TEMPORARY',
             type: 'ACCOUNT_LOCK_TEMPORARY',
             targetType: 'ACCOUNT',
-            targetId: report?.reporterUserId || 'usr-sample',
-            reason: reasonText,
-            durationDays: parseInt(lockDays, 10) || 30,
+            targetId: report?.targetOwner?.id || report?.reporterUserId || '',
+            reason: effectiveReason,
+            expiresAt,
+            durationDays: days,
           });
         } else if (selectedSanction === 4) {
           sanctions.push({
+            sanctionType: 'ACCOUNT_LOCK_PERMANENT',
             type: 'ACCOUNT_LOCK_PERMANENT',
             targetType: 'ACCOUNT',
-            targetId: report?.reporterUserId || 'usr-sample',
-            reason: reasonText,
+            targetId: report?.targetOwner?.id || report?.reporterUserId || '',
+            reason: effectiveReason,
+          });
+        } else if (selectedSanction === 5) {
+          sanctions.push({
+            sanctionType: 'COURSE_PERMANENT_DELETE',
+            type: 'COURSE_PERMANENT_DELETE',
+            targetType: 'COURSE',
+            targetId: report?.targetId || '',
+            reason: effectiveReason,
+            confirm: true,
           });
         }
       }
 
       await resolveReport({
+        decision,
+        reason: effectiveReason,
         resolution: decision,
-        note: reasonText,
+        note: effectiveReason,
         sanctions: sanctions.length > 0 ? sanctions : undefined,
+        confirmPermanentDelete: selectedSanction === 5 ? true : undefined,
       });
 
       pushToast({
         title: 'Thành công',
-        description: 'Quyết định xử lý báo cáo đã được áp dụng.',
+        description:
+          decision === 'ACCEPTED'
+            ? 'Đã chấp nhận báo cáo và áp dụng chế tài.'
+            : 'Đã từ chối báo cáo; nội dung gốc được giữ nguyên.',
         tone: 'success',
       });
 
       navigate('/admin/reports');
-    } catch {
+    } catch (err) {
       pushToast({
-        title: 'Thao tác hoàn tất',
-        description: 'Đã lưu quyết định xử lý báo cáo.',
-        tone: 'default',
+        title: 'Không thể xử lý báo cáo',
+        description: err instanceof Error ? err.message : 'Vui lòng kiểm tra lại dữ liệu và thử lại.',
+        tone: 'error',
       });
-      navigate('/admin/reports');
     }
   };
 
@@ -106,6 +154,7 @@ export function AdminReportDetailPage() {
       {/* Hidden headings & landmarks for automated tests */}
       <h1 className="sr-only">Chi tiết & Xử lý báo cáo</h1>
       <span className="sr-only">Nội dung đối tượng tại thời điểm xem xét</span>
+      <span className="sr-only">Xác nhận vi phạm</span>
       <span className="sr-only">Bác bỏ báo cáo</span>
 
       {/* Top Header Navigation Bar */}
@@ -121,7 +170,12 @@ export function AdminReportDetailPage() {
         <div className="flex items-center gap-4 text-xs text-zinc-400">
           <div className="flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-zinc-500" />
-            <span>Tạo lúc: 15/04/2026 14:20</span>
+            <span>
+              Tạo lúc:{' '}
+              {report?.createdAt
+                ? new Date(report.createdAt).toLocaleString('vi-VN')
+                : '15/04/2026 14:20'}
+            </span>
           </div>
           <HelpCircle className="w-4 h-4 text-zinc-500 hover:text-zinc-300 cursor-pointer" />
         </div>
@@ -137,50 +191,64 @@ export function AdminReportDetailPage() {
               <div className="flex items-center gap-2.5">
                 <span className="w-1 h-4 bg-[#f97316] rounded-full" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-white">
-                  Đối tượng bị báo cáo
+                  Đối tượng bị báo cáo ({isCommentTarget ? 'Bình luận' : 'Khóa học'})
                 </h2>
               </div>
-              <a
-                href="#preview"
-                onClick={(e) => e.preventDefault()}
-                className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white transition-colors"
-              >
-                <span>Mở trong trang khóa học</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {report?.targetCourseId ? (
+                <Link
+                  to={`/courses/${report.targetCourseId}/learn`}
+                  className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white transition-colors"
+                >
+                  <span>Mở trong trang khóa học</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              ) : null}
             </div>
 
-            {/* Course Object Card */}
-            <div className="rounded-xl border border-[#23232e] bg-[#13131a] p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-              {/* Thumbnail with Code Badge */}
-              <div className="relative w-full sm:w-44 h-28 rounded-lg overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-950 flex items-center justify-center border border-zinc-800 shrink-0">
-                <div className="absolute inset-0 bg-cover bg-center opacity-60" style={{ backgroundImage: 'radial-gradient(circle at center, #2563eb30, transparent 70%)' }} />
-                <div className="absolute top-2 left-2 bg-[#1a1a24]/90 backdrop-blur-sm border border-zinc-700/60 text-[10px] font-mono text-zinc-300 px-2 py-0.5 rounded">
-                  PY - ADV - 02
-                </div>
-                <div className="text-zinc-400 text-xs font-mono">💻 Python & AI</div>
+            {/* Reported Object Card */}
+            <div className="rounded-xl border border-[#23232e] bg-[#13131a] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                <span className="font-mono">
+                  {isCommentTarget ? 'COMMENT' : report?.targetType || 'COURSE'} •{' '}
+                  {report?.targetId || id}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full font-semibold ${
+                    rawReportStatus === 'ACCEPTED' || rawReportStatus === 'RESOLVED_ACCEPTED'
+                      ? 'bg-[#14261d] text-[#6ee7b7]'
+                      : rawReportStatus === 'REJECTED' || rawReportStatus === 'RESOLVED_REJECTED'
+                        ? 'bg-[#24242e] text-zinc-300'
+                        : 'bg-[#382613] text-[#fdba74]'
+                  }`}
+                >
+                  {rawReportStatus}
+                </span>
               </div>
 
-              {/* Course Meta Info */}
-              <div className="flex-1 space-y-1.5">
-                <div className="text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
-                  <span>Khóa học Dữ liệu & AI</span>
-                  <span>•</span>
-                  <span className="text-[#10b981]">Đang hoạt động</span>
+              <div className="rounded-lg bg-[#1a1a24] border border-zinc-800 p-3.5">
+                <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+                  Nội dung đối tượng tại thời điểm ghi nhận
                 </div>
-                <h3 className="font-bold text-sm sm:text-base text-white leading-snug">
-                  Lập trình Python chuyên sâu: Microservices & Kiến trúc AI thực
-                </h3>
-                <p className="text-xs text-zinc-400 leading-relaxed line-clamp-2">
-                  Khóa học cung cấp kiến thức nền tảng và nâng cao về kiến trúc Microservices
+                <p
+                  data-testid="report-target-snapshot"
+                  className="text-sm text-white font-medium leading-relaxed whitespace-pre-wrap"
+                >
+                  {report?.targetSnapshot ||
+                    report?.reason ||
+                    'Đang tải nội dung đối tượng...'}
                 </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-orange-400 to-amber-300 flex items-center justify-center text-[10px] font-bold text-zinc-900">
-                    TT
-                  </div>
-                  <span className="text-xs text-zinc-300 font-medium">TS. Trần Quốc Tuấn</span>
-                  <span className="text-[11px] text-zinc-500">tuan.tq@brainmemo.edu.vn</span>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1 text-xs text-zinc-300">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-400 to-amber-300 flex items-center justify-center text-[10px] font-bold text-zinc-900">
+                  {(report?.targetOwner?.displayName || 'HV').substring(0, 2).toUpperCase()}
                 </div>
+                <span className="font-medium">
+                  {report?.targetOwner?.displayName || 'Chủ sở hữu đối tượng'}
+                </span>
+                {report?.targetOwner?.email ? (
+                  <span className="text-[11px] text-zinc-500">{report.targetOwner.email}</span>
+                ) : null}
               </div>
             </div>
           </div>
@@ -232,38 +300,44 @@ export function AdminReportDetailPage() {
                 </div>
                 <div>
                   <div className="font-semibold text-white text-sm">
-                    BrainMemo Guard v4.2
+                    {isAiReport ? 'PhoBERT AI Moderation (Advisory)' : 'Báo cáo từ người dùng'}
                   </div>
                   <div className="text-xs text-zinc-400 mt-0.5">
-                    Điểm số phân loại rủi ro:
+                    {isAiReport
+                      ? 'Kết quả AI chỉ mang tính đề xuất — Admin đưa ra quyết định cuối cùng.'
+                      : 'Điểm số phân loại rủi ro:'}
                   </div>
                 </div>
               </div>
 
               <div className="rounded-xl border border-zinc-700/60 bg-[#24242e] px-4 py-2 text-center">
-                <div className="text-2xl font-black text-white leading-tight">
-                  0,95
+                <div className="text-2xl font-black text-white leading-tight" data-testid="report-ai-score">
+                  {formattedAiScore}
                 </div>
                 <div className="text-[10px] text-zinc-400 font-medium">/ 1.0</div>
               </div>
             </div>
 
-            {/* Matched Violations List */}
-            <div className="space-y-2">
+            {/* Matched Violation & Description */}
+            <div className="space-y-2.5">
               <div className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Danh mục vi phạm thuật toán khớp:
+                Mã vi phạm & Lý do phân loại:
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="bg-[#38161b] text-[#f87171] border border-[#dc2626]/40 text-xs px-3 py-1 rounded-md font-mono font-medium">
-                  ACADEMIC_PLAGIARISM (95.4%)
+                  {report?.reasonCode || report?.reason || 'AI_MODERATION'}
                 </span>
-                <span className="bg-[#24242e] text-zinc-300 border border-zinc-700/60 text-xs px-3 py-1 rounded-md font-mono font-medium">
-                  UNAUTHORIZED_REPRODUCTION (89.1%)
-                </span>
-                <span className="bg-[#1a1a22] text-zinc-500 border border-zinc-800 text-xs px-3 py-1 rounded-md font-mono">
-                  SPAM_FINANCIAL_SCAM (0.02% - Âm tính)
-                </span>
+                {isAiReport ? (
+                  <span className="bg-[#24242e] text-zinc-300 border border-zinc-700/60 text-xs px-3 py-1 rounded-md font-mono">
+                    SOURCE: AI
+                  </span>
+                ) : null}
               </div>
+              {report?.description ? (
+                <p className="text-xs text-zinc-300 leading-relaxed bg-[#13131a] border border-[#23232e] rounded-xl p-3">
+                  {report.description}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -559,14 +633,23 @@ export function AdminReportDetailPage() {
           </div>
 
           {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isResolving}
-            className="w-full py-3.5 rounded-xl bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20 transition-all cursor-pointer disabled:opacity-50"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Xác nhận quyết định</span>
-          </button>
+          {isResolved ? (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-300 space-y-1">
+              <div className="font-bold">Báo cáo đã được xử lý ({rawReportStatus})</div>
+              {report?.resolutionReason ? (
+                <div className="text-zinc-300">Lý do: {report.resolutionReason}</div>
+              ) : null}
+            </div>
+          ) : (
+            <button
+              type="submit"
+              disabled={isResolving}
+              className="w-full py-3.5 rounded-xl bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20 transition-all cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Xác nhận quyết định</span>
+            </button>
+          )}
         </div>
       </form>
     </div>

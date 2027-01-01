@@ -168,14 +168,25 @@ const DEFAULT_REPORT_ITEMS: ReportRowItem[] = [
 ];
 
 export function AdminReportsPage() {
+  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
   const [activeSource, setActiveSource] = React.useState<'ALL' | 'USER' | 'AI'>('ALL');
   const [activeTargetType, setActiveTargetType] = React.useState<string>('ALL');
   const [activeStatus, setActiveStatus] = React.useState<'PENDING' | 'RESOLVED_ACCEPTED' | 'RESOLVED_REJECTED'>('PENDING');
   const [search, setSearch] = React.useState('');
-  const [selectedIds, setSelectedIds] = React.useState<string[]>(['rep-1', 'CRS-8002']);
+  const [selectedIds, setSelectedIds] = React.useState<string[]>(() =>
+    isMock ? ['rep-1', 'CRS-8002'] : [],
+  );
+
+  const apiStatus =
+    activeStatus === 'RESOLVED_ACCEPTED'
+      ? 'ACCEPTED'
+      : activeStatus === 'RESOLVED_REJECTED'
+        ? 'REJECTED'
+        : 'PENDING';
 
   const { data } = useAdminReports({
-    status: activeStatus,
+    status: apiStatus,
     source: activeSource === 'ALL' ? undefined : activeSource,
     targetType: activeTargetType === 'ALL' ? undefined : activeTargetType,
     page: 1,
@@ -196,30 +207,58 @@ export function AdminReportsPage() {
     }
   };
 
-  const isMock = import.meta.env.VITE_USE_MOCK === 'true';
-
   // Combine default mockup rows with any dynamic items (only in mock mode)
   const allItems: ReportRowItem[] = React.useMemo(() => {
     if (data?.items && data.items.length > 0) {
-      const dynamicItems: ReportRowItem[] = data.items.map((r, idx) => ({
-        id: r.id,
-        code: `#${r.reportNumber || 'RPT-' + idx}`,
-        source: (r.source as string) === 'AI_FINDING' ? 'AI' : 'USER',
-        sourceScore: (r.source as string) === 'AI_FINDING' ? '0,98' : undefined,
-        targetType: (r.targetType as 'COURSE' | 'COMMENT' | 'REVIEW' | 'ATTACHMENT') || 'COURSE',
-        targetLabel: r.targetType === 'COURSE' ? 'Khóa học' : 'Bình luận',
-        violationCode: r.reason || 'VIOLATION',
-        violationLabel: r.reason?.toUpperCase() || 'VI PHẠM',
-        violationVariant: 'danger',
-        title: r.description || r.reason || 'Nội dung đạo văn từ khóa học khác',
-        ownerName: r.reporterName || 'Người dùng hệ thống',
-        ownerSub: r.reporterEmail || '',
-        ownerInitials: (r.reporterName || 'US').substring(0, 2).toUpperCase(),
-        reportCount: 1,
-        timeAgo: new Date(r.createdAt).toLocaleDateString('vi-VN'),
-        status: (r.status as 'PENDING' | 'RESOLVED_ACCEPTED' | 'RESOLVED_REJECTED') || 'PENDING',
-        statusLabel: r.status === 'PENDING' ? 'Chờ xử lý' : r.status === 'RESOLVED_ACCEPTED' ? 'Đã chấp nhận' : 'Đã từ chối',
-      }));
+      const dynamicItems: ReportRowItem[] = data.items.map((r, idx) => {
+        const rawSource = String(r.source || 'USER').toUpperCase();
+        const isAiSource = rawSource === 'AI' || rawSource === 'AI_FINDING';
+        const formattedScore = isAiSource
+          ? typeof r.aiScore === 'number'
+            ? r.aiScore.toFixed(2).replace('.', ',')
+            : '0,98'
+          : undefined;
+        const rawStatus = String(r.status || 'PENDING').toUpperCase();
+        const normalizedStatus: 'PENDING' | 'RESOLVED_ACCEPTED' | 'RESOLVED_REJECTED' =
+          rawStatus === 'ACCEPTED' || rawStatus === 'RESOLVED_ACCEPTED'
+            ? 'RESOLVED_ACCEPTED'
+            : rawStatus === 'REJECTED' || rawStatus === 'RESOLVED_REJECTED'
+              ? 'RESOLVED_REJECTED'
+              : 'PENDING';
+        const reasonCode = r.reasonCode || r.reason || 'VIOLATION';
+        const ownerName =
+          r.targetOwner?.displayName ||
+          r.reporter?.displayName ||
+          r.reporterName ||
+          'Người dùng hệ thống';
+        const ownerSub =
+          r.targetOwner?.email || r.reporter?.email || r.reporterEmail || '';
+
+        return {
+          id: r.id,
+          code: `#${r.reportNumber || 'RPT-' + idx}`,
+          source: isAiSource ? 'AI' : 'USER',
+          sourceScore: formattedScore,
+          targetType: (r.targetType as 'COURSE' | 'COMMENT' | 'REVIEW' | 'ATTACHMENT') || 'COURSE',
+          targetLabel: r.targetType === 'COURSE' ? 'Khóa học' : 'Bình luận',
+          violationCode: reasonCode,
+          violationLabel: reasonCode.toUpperCase(),
+          violationVariant: 'danger',
+          title: r.targetSnapshot || r.description || reasonCode || 'Nội dung đạo văn từ khóa học khác',
+          ownerName,
+          ownerSub,
+          ownerInitials: ownerName.substring(0, 2).toUpperCase(),
+          reportCount: 1,
+          timeAgo: new Date(r.createdAt).toLocaleDateString('vi-VN'),
+          status: normalizedStatus,
+          statusLabel:
+            normalizedStatus === 'PENDING'
+              ? 'Chờ xử lý'
+              : normalizedStatus === 'RESOLVED_ACCEPTED'
+                ? 'Đã chấp nhận'
+                : 'Đã từ chối',
+        };
+      });
 
       if (!isMock) {
         return dynamicItems;

@@ -14,6 +14,28 @@ public sealed class ModerationContractService(
     IModerationRepository repository,
     IClock clock) : IModerationContract
 {
+    public Task<Result<Guid>> SubmitAiFlag(
+        Guid aiFindingId,
+        ReportTargetType targetType,
+        Guid targetId,
+        Guid targetCourseId,
+        Guid targetOwnerUserId,
+        string reasonCode,
+        string contentSnapshot,
+        decimal score,
+        CancellationToken ct = default) =>
+        SubmitAiFlag(
+            aiFindingId,
+            targetType,
+            targetId,
+            targetCourseId,
+            targetOwnerUserId,
+            reasonCode,
+            contentSnapshot,
+            score,
+            description: null,
+            ct);
+
     public async Task<Result<Guid>> SubmitAiFlag(
         Guid aiFindingId,
         ReportTargetType targetType,
@@ -23,6 +45,7 @@ public sealed class ModerationContractService(
         string reasonCode,
         string contentSnapshot,
         decimal score,
+        string? description,
         CancellationToken ct = default)
     {
         // 1. Idempotency check on ai_finding_id
@@ -49,7 +72,8 @@ public sealed class ModerationContractService(
             reasonCode,
             contentSnapshot,
             score,
-            utcNow);
+            utcNow,
+            description);
 
         if (createResult.IsFailure)
         {
@@ -57,8 +81,26 @@ public sealed class ModerationContractService(
         }
 
         await repository.AddReportAsync(createResult.Value, ct).ConfigureAwait(false);
-        await repository.SaveChangesAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await repository.SaveChangesAsync(ct).ConfigureAwait(false);
+            return Result.Success(reportId);
+        }
+        catch (DbUpdateException)
+        {
+            dbContext.Entry(createResult.Value).State = EntityState.Detached;
 
-        return Result.Success(reportId);
+            Report? concurrentExisting = await dbContext.Reports
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.AiFindingId == aiFindingId, ct)
+                .ConfigureAwait(false);
+
+            if (concurrentExisting is not null)
+            {
+                return Result.Success(concurrentExisting.Id);
+            }
+
+            throw;
+        }
     }
 }
