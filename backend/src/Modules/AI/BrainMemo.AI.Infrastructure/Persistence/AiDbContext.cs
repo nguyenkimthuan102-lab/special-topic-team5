@@ -10,6 +10,7 @@ public sealed class AiDbContext(DbContextOptions<AiDbContext> options) : DbConte
 
     public DbSet<AiGenerationJob> Jobs => Set<AiGenerationJob>();
     public DbSet<AiUserDailyQuota> DailyQuotas => Set<AiUserDailyQuota>();
+    public DbSet<AiModerationScanLog> ModerationScanLogs => Set<AiModerationScanLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

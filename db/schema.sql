@@ -1049,6 +1049,43 @@ CREATE TABLE ai_user_daily_quota (
   CONSTRAINT ck_ai_quota_limit CHECK (used_count <= quota_limit)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE ai_moderation_scan_log (
+  id                   BINARY(16)   NOT NULL,
+  source_event_id      BINARY(16)   NOT NULL COMMENT 'idempotency key from integration event',
+  scan_type            ENUM('COMMENT','COURSE_NAME','COURSE_DESCRIPTION') NOT NULL,
+  target_id            BINARY(16)   NOT NULL COMMENT 'logical ref lrn_comment.id or crs_course.id',
+  target_course_id     BINARY(16)   NULL DEFAULT NULL COMMENT 'logical ref crs_course.id',
+  target_owner_user_id BINARY(16)   NULL DEFAULT NULL COMMENT 'logical ref idn_user.id',
+  content_snapshot     TEXT         NOT NULL,
+  status               ENUM('PENDING','COMPLETED','PENDING_RETRY','FAILED','SKIPPED') NOT NULL DEFAULT 'PENDING',
+  model_name           VARCHAR(50)  NOT NULL DEFAULT 'PhoBERT',
+  model_version        VARCHAR(80)  NULL DEFAULT NULL,
+  recommended_action   VARCHAR(30)  NULL DEFAULT NULL,
+  predicted_label      VARCHAR(30)  NULL DEFAULT NULL,
+  trigger_layer        VARCHAR(60)  NULL DEFAULT NULL,
+  score                DECIMAL(5,4) NULL DEFAULT NULL,
+  attitude_flag        BOOLEAN      NOT NULL DEFAULT FALSE,
+  toxic_attitude_score DECIMAL(5,4) NULL DEFAULT NULL,
+  sentiment            VARCHAR(20)  NULL DEFAULT NULL,
+  ai_reason            VARCHAR(500) NULL DEFAULT NULL,
+  flagged              BOOLEAN      NOT NULL DEFAULT FALSE,
+  moderation_report_id BINARY(16)   NULL DEFAULT NULL COMMENT 'logical ref mod_report.id',
+  attempt_count        INT          NOT NULL DEFAULT 0,
+  next_retry_at        DATETIME(3)  NULL DEFAULT NULL,
+  failure_kind         VARCHAR(50)  NULL DEFAULT NULL,
+  error_message        VARCHAR(500) NULL DEFAULT NULL,
+  scanned_at           DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_at           DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_ai_scan_source_event (source_event_id),
+  KEY ix_ai_scan_target (scan_type, target_id, scanned_at),
+  KEY ix_ai_scan_flagged (flagged, moderation_report_id, scanned_at),
+  KEY ix_ai_scan_course (target_course_id),
+  KEY ix_ai_scan_retry (status, next_retry_at),
+  CONSTRAINT ck_ai_scan_flagged_score CHECK (flagged = FALSE OR score IS NOT NULL),
+  CONSTRAINT ck_ai_scan_report_flagged CHECK (moderation_report_id IS NULL OR flagged = TRUE)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- =======================================
 -- MODULE 11: MESSAGING (msg_) - 2 bang
 -- =======================================

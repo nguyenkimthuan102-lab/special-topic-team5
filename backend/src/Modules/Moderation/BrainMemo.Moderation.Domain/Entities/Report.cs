@@ -137,7 +137,8 @@ public sealed class Report : AggregateRoot
         string reasonCode,
         string? targetSnapshot,
         decimal score,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        string? description = null)
     {
         if (id == Guid.Empty)
         {
@@ -154,6 +155,10 @@ public sealed class Report : AggregateRoot
             return Error.Validation($"Mã lý do báo cáo phải từ 1 đến {MaxReasonCodeLength} ký tự.");
         }
 
+        string resolvedDescription = string.IsNullOrWhiteSpace(description)
+            ? "AI automated moderation flag"
+            : description.Trim();
+
         return new Report(
             id,
             ReportSource.Ai,
@@ -164,7 +169,7 @@ public sealed class Report : AggregateRoot
             targetOwnerUserId,
             aiFindingId,
             reasonCode.Trim().ToUpperInvariant(),
-            "AI automated moderation flag",
+            resolvedDescription,
             targetSnapshot,
             score,
             utcNow);

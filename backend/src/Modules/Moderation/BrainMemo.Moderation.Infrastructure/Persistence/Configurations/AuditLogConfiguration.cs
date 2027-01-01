@@ -62,6 +62,16 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(a => a.SanctionId)
             .HasColumnName("sanction_id");
 
+        builder.HasOne<Report>()
+            .WithMany()
+            .HasForeignKey(a => a.ReportId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Sanction>()
+            .WithMany()
+            .HasForeignKey(a => a.SanctionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(a => a.OccurredAt);
         builder.HasIndex(a => new { a.ActorUserId, a.OccurredAt });
         builder.HasIndex(a => new { a.ObjectType, a.ObjectId, a.OccurredAt });
